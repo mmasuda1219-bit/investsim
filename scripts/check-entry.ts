@@ -559,7 +559,11 @@ console.log('■ フッター（R10）・SITE_DESC・DESIGN.md')
 const footer = between(rootLayout, '<footer', '</footer>')
 check('app/layout.tsx: フッターの枠に 運営者情報／お問い合わせ／プライバシーポリシー／利用規約（文字・準備中）', ['InvestSim', '運営者情報', 'お問い合わせ', 'プライバシーポリシー', '利用規約', '準備中'].every(w => footer.includes(w)))
 const operatorLine = footer.split('\n').find(l => l.includes('運営者情報')) ?? ''
-check('app/layout.tsx: 運営者情報／お問い合わせ／プライバシーポリシー／利用規約 の行は <a>・<Link> にしない（行き先が未整備）・small/--muted', operatorLine.length > 0 && !/<a\b|<Link\b/.test(operatorLine) && footer.includes('text-small text-muted'))
+// 2026-10-25: /privacy・/terms のページができたので、その2つは <Link>（href が正確に '/privacy' と '/terms'）。
+// 守りたいのは「行き先の無いページにリンクしない」: 運営者情報・お問い合わせは連絡先が埋まるまで文字のまま（<a>・<Link> にしない）
+const operatorText = operatorLine.split(/<Link\b/)[0]
+const lineLinks = [...operatorLine.matchAll(/<Link\s+href="([^"]*)"[^>]*>([^<]*)<\/Link>/g)].map(m => `${m[1]}=${m[2]}`)
+check('app/layout.tsx: フッター3行目は /privacy・/terms だけ <Link>（href 正確）、「運営者情報・お問い合わせ（準備中）」は文字のまま・small/--muted', operatorLine.length > 0 && operatorText.includes('運営者情報・お問い合わせ（準備中）') && !/<a\b|<Link\b/.test(operatorText) && !/<a\b/.test(operatorLine) && lineLinks.join(',') === '/privacy=プライバシーポリシー,/terms=利用規約' && footer.includes('text-small text-muted'))
 check('app/layout.tsx: フッターに /watch への常設リンクが1本ある（{SHOW_AI_WATCH && ( の内側。出し分けの規則は scripts/check-watch-reachable.ts）', count(footer, 'href="/watch"') === 1 && footer.includes('{SHOW_AI_WATCH && ('))
 check('app/layout.tsx: 「無料」はフッターの1文だけ・打消しとセット', count(rootLayout, '無料') === 1 && footer.includes('現在は無料で公開しています。将来、有料の機能を作る可能性があります。'))
 check('app/(night)/layout.tsx: フッターを持たない・にじみを持たない・children をそのまま返す', !layout.includes('<footer') && !layout.includes('radial-gradient') && layout.includes('return <>{children}</>'))

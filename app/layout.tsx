@@ -76,8 +76,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </main>
         {/* フッターの枠（DESIGN.md §4-2 R10「全ページ共通」・legal-compliance 2026-09-25）。
             S1c ではトップ（app/(night)/layout.tsx）だけに置いていたのを、SV1a で全ページに。
-            運営者情報／お問い合わせ／プライバシーポリシー／利用規約の行き先はまだ無いので <a> にせず文字だけ（「準備中」）。
-            行き先ができたら <a> に替える。
+            /privacy・/terms はページができたので Link（2026-10-25）。運営者情報・お問い合わせは連絡先が埋まるまで文字のまま（「準備中」）。
+            連絡先が埋まったら /privacy#operator への Link に替える。
             <main> の外の <footer> なので、支援技術には contentinfo（ページ情報の目印）として伝わる。
 
             /watch への常設リンク（S1「3段の道」・DECISIONS.md 2026-09-29）: ナビの段から外した /watch（AIの判断）へ、
@@ -100,7 +100,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               現在は無料で公開しています。将来、有料の機能を作る可能性があります。
             </p>
             <p className="text-small text-muted">
-              InvestSim ／ 運営者情報 ／ お問い合わせ ／ プライバシーポリシー ／ 利用規約（いずれも準備中）
+              InvestSim ／ 運営者情報・お問い合わせ（準備中） ／ <Link href="/privacy" className="text-brand hover:underline">プライバシーポリシー</Link> ／ <Link href="/terms" className="text-brand hover:underline">利用規約</Link>
             </p>
           </div>
         </footer>

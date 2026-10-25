@@ -27,10 +27,10 @@ import { SHOW_AI_WATCH, SHOW_LAB_9983 } from '@/lib/features'
  */
 const BASE = 'https://investsim-nine.vercel.app'
 
-/** 公開ページ（基本の4本＋/study は SHOW_LAB_9983・/watch は SHOW_AI_WATCH に連動）。
+/** 公開ページ（基本の4本＋/privacy・/terms（2026-10-25）＋/study は SHOW_LAB_9983・/watch は SHOW_AI_WATCH に連動）。
  *  ログインが要る操作面（/review/backfill・/auth）と補助機能（/simulate）は載せない。
  *  1行に収める（check-watch-reachable.ts が `const PUBLIC_PATHS` の行に SHOW_AI_WATCH があることを見る） */
-const PUBLIC_PATHS: readonly string[] = ['/', '/study', '/watch', '/trade', '/learn', '/review'].filter(p => (p !== '/watch' || SHOW_AI_WATCH) && (p !== '/study' || SHOW_LAB_9983))
+const PUBLIC_PATHS: readonly string[] = ['/', '/study', '/watch', '/trade', '/learn', '/review', '/privacy', '/terms'].filter(p => (p !== '/watch' || SHOW_AI_WATCH) && (p !== '/study' || SHOW_LAB_9983))
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return PUBLIC_PATHS.map(p => ({ url: `${BASE}${p}` }))

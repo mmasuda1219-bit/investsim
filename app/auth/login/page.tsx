@@ -1,6 +1,7 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
+import Link from 'next/link'
 import { Suspense } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { safeNextPath } from '@/lib/auth/next-path'
@@ -60,6 +61,12 @@ function LoginForm() {
           </svg>
           Googleでログイン
         </button>
+
+        {/* 規約への同意の1文（2026-10-25・legal-compliance 文案 §3・民法548条の2第1項・E33）。
+            ボタンの直下に常時（出し分けない）・12px 以上（text-small）・--muted より薄くしない。検査: scripts/check-legal-pages.ts (6) */}
+        <p className="text-small text-ink-2 mt-3 leading-relaxed">
+          ログインすると、<Link href="/terms" className="text-brand underline">利用規約</Link>と<Link href="/privacy" className="text-brand underline">プライバシーポリシー</Link>に同意したものとします。
+        </p>
 
         {/* 「見るだけOK・保存はログイン」の方針をここでも明示する。
             旧文言は削除済みのスクリーナー機能を指していた。
