@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InvestSim 振り返りデモ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* 実アプリの画面に見えるよう、冷たいグレーの地に白いパネル。色はデータの意味にだけ使う */
+  --bg:#E8EBE7; --panel:#FFFFFF; --ink:#141920; --sub:#535B65; --muted:#7D858E; --line:#E2E5E1; --soft:#F4F5F2;
+  --a:#D2502C; --b:#2563C9; --g:#2F8A57; --m:#D69A1E; --p:#8A5AA8;
+  --display:"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif;
+  --ease:cubic-bezier(.2,.75,.2,1);
+  color-scheme: light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--ink);font-family:var(--display);-webkit-font-smoothing:antialiased}
+body{padding:28px 16px 40px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.top h1{font-size:26px;font-weight:900;letter-spacing:.01em;text-wrap:balance}
+.top p{font-size:13px;color:var(--sub);margin-top:4px}
+.ctrl{display:flex;gap:8px}
+.ctrl button{font:inherit;font-size:13px;font-weight:700;border:1px solid #CBD0CB;background:var(--panel);color:var(--ink);border-radius:999px;padding:9px 16px;cursor:pointer;min-height:40px}
+.ctrl button:hover{border-color:var(--ink)}
+.ctrl button:focus-visible,.nav button:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+
+/* app frame */
+.app{background:var(--panel);border-radius:14px;box-shadow:0 1px 0 #d5d9d4,0 18px 40px -24px rgba(20,25,32,.35);overflow:hidden}
+.bar{display:flex;align-items:center;gap:28px;padding:14px 24px;border-bottom:1px solid var(--line)}
+.logo{font-weight:900;font-size:17px;letter-spacing:.02em}
+.logo span{color:var(--b)}
+.steps{display:flex;gap:6px;font-size:13px;color:var(--muted)}
+.steps span{padding:6px 12px;border-radius:999px}
+.steps .on{background:var(--ink);color:#fff;font-weight:700}
+.bar .who{margin-left:auto;font-size:12px;color:var(--muted)}
+.body{display:grid;grid-template-columns:210px 1fr;min-height:560px}
+.nav{border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:2px;background:var(--soft)}
+.nav .lbl{font-size:11px;color:var(--muted);letter-spacing:.12em;padding:0 10px 8px}
+.nav button{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;font-size:14px;color:var(--sub);position:relative;overflow:hidden;min-height:24px}
+.nav button .n{font-size:11px;font-weight:900;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--line);color:var(--sub);flex:none}
+.nav button.done .n{background:var(--ink);color:#fff}
+.nav button.cur{background:var(--panel);color:var(--ink);font-weight:700;box-shadow:0 1px 0 var(--line)}
+.nav button.cur .n{background:var(--b);color:#fff}
+.nav button .prog{position:absolute;left:0;bottom:0;height:2px;background:var(--b);width:0}
+.stage{padding:26px 30px 22px;position:relative;min-width:0}
+.scene{display:flex;flex-direction:column;gap:18px;height:100%}
+.eyebrow{font-size:12px;color:var(--muted);letter-spacing:.1em}
+.h{font-size:24px;font-weight:900;line-height:1.35;text-wrap:balance}
+.h em{font-style:normal;color:var(--a)}
+.cap{display:flex;gap:14px;align-items:center;padding:14px 20px;border-top:1px solid var(--line);font-size:15px;min-height:56px}
+.cap b{font-size:11px;letter-spacing:.12em;color:#fff;background:var(--ink);padding:4px 9px;border-radius:4px;flex:none}
+.note{font-size:12px;color:var(--muted)}
+.card{border:1px solid var(--line);border-radius:10px;padding:16px 18px;background:var(--panel)}
+.ct{font-size:13px;font-weight:700;color:var(--sub);margin-bottom:10px}
+.num{font-variant-numeric:tabular-nums;font-weight:900}
+.row{display:flex;gap:16px;flex-wrap:wrap}
+.row>*{flex:1;min-width:240px}
+
+/* s1 */
+.kpis{display:flex;gap:28px;flex-wrap:wrap}
+.kpi .v{font-size:44px;line-height:1}
+.kpi .v small{font-size:15px;color:var(--sub);margin-left:3px;font-weight:700}
+.kpi .l{font-size:12px;color:var(--sub);margin-top:6px}
+.kpi .up{color:var(--g);font-weight:700;margin-left:6px}
+.memos{display:flex;flex-direction:column;gap:8px}
+.memo{display:flex;align-items:center;gap:10px;font-size:13px;white-space:nowrap;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.memo .d{color:var(--muted);font-size:12px;width:38px}
+.tag{white-space:nowrap;flex:none;margin-left:auto;font-size:11px;color:#fff;padding:3px 9px;border-radius:999px;font-weight:700}
+
+/* s3 quad */
+.quadwrap{display:grid;grid-template-columns:28px 1fr;gap:8px}
+.qaxis{writing-mode:vertical-rl;font-size:12px;color:var(--sub);font-weight:700;text-align:center;letter-spacing:.1em}
+.quad{position:relative;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:6px;height:300px}
+.q{border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;position:relative}
+.q .c{font-size:40px;line-height:1}
+.q .t{font-size:14px;font-weight:700;line-height:1.45}
+.q .t small{display:block;font-weight:500;font-size:12px;color:var(--sub)}
+.q.hl{box-shadow:inset 0 0 0 3px var(--m)}
+.dot{position:absolute;width:12px;height:12px;border-radius:50%;left:0;top:0;border:2px solid #fff}
+.xaxis{display:flex;justify-content:space-around;font-size:12px;color:var(--sub);font-weight:700;padding-left:36px;margin-top:6px}
+
+/* s4 advice */
+.advs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.adv{border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px;position:relative;overflow:hidden}
+.adv .k{font-size:17px;font-weight:900}
+.adv .stripe{position:absolute;top:0;left:0;right:0;height:4px}
+.quote{background:var(--soft);border-radius:6px;padding:10px 12px;font-size:14px;min-height:62px}
+.quote small{display:block;font-size:11px;color:var(--muted);margin-top:4px}
+.fact{font-size:14px;color:var(--sub);line-height:1.55}
+.fact b{font-size:22px;color:var(--ink)}
+.ask{font-size:16px;font-weight:900;line-height:1.5;border-top:1px dashed var(--line);padding-top:10px}
+.ask span{display:block;font-size:11px;letter-spacing:.12em;margin-bottom:3px}
+.src{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.src i{width:6px;height:6px;border-radius:50%;background:var(--muted);display:inline-block}
+
+/* s5 */
+.s5{display:grid;grid-template-columns:1.6fr 1fr;gap:16px}
+.mini{display:flex;flex-direction:column;gap:12px}
+.cmp .lab{font-size:12px;color:var(--sub);margin-bottom:5px}
+.cmp .ln{display:flex;align-items:center;gap:8px;margin:3px 0}
+.cmp .ln i{font-style:normal;font-size:11px;font-weight:900;width:14px;color:var(--sub)}
+.cmp .tr{flex:1;height:12px;background:var(--soft);border-radius:3px;overflow:hidden}
+.cmp .fill{height:100%;border-radius:3px;width:0}
+.cmp .val{width:44px;text-align:right;font-size:14px}
+.meter{height:10px;border-radius:5px;background:var(--soft);overflow:hidden}
+.meter div{height:100%;width:0;background:var(--m)}
+.mlab{display:flex;justify-content:space-between;font-size:11px;color:var(--sub);margin-top:6px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--sub);align-items:center;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.disc{font-size:11px;color:var(--muted);background:var(--soft);border-radius:6px;padding:7px 10px}
+
+/* s6 */
+.s6{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:center}
+.evs{display:flex;flex-direction:column;gap:10px}
+.ev{border:1px solid var(--line);border-radius:10px;padding:12px 16px;display:grid;grid-template-columns:28px 1fr;gap:4px 10px}
+.ev .ic{grid-row:span 2;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:14px}
+.ev .tt{font-weight:900;font-size:15px}
+.ev .it{font-size:13px;color:var(--sub);line-height:1.6}
+
+/* s7 */
+.path{position:relative;height:190px;margin-top:6px}
+.track{position:absolute;left:5%;right:5%;top:46px;height:4px;background:var(--line);border-radius:2px}
+.track .fill{height:100%;background:var(--g);width:0;border-radius:2px}
+.nodes{position:absolute;inset:0;display:flex;justify-content:space-between}
+.node{width:14.28%;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
+.node .c{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;background:var(--panel);border:2px dashed #C3C8C2;color:var(--muted);margin-top:19px;position:relative;z-index:1}
+.node.done .c{background:var(--g);border:none;color:#fff}
+.node.next .c{background:var(--a);border:none;color:#fff;width:76px;height:76px;margin-top:10px;font-size:26px}
+.node.next2 .c{border:2.5px solid var(--a);color:var(--a)}
+.node .t{font-size:13px;font-weight:700;line-height:1.4}
+.node.later .t,.node.done .t{font-weight:500;color:var(--sub)}
+.node .why{font-size:11px;color:var(--a);font-weight:700}
+.ring{position:absolute;inset:-8px;border-radius:50%;border:2px solid var(--a)}
+.goal{display:flex;align-items:baseline;gap:14px}
+.goal .from{font-size:34px;color:var(--muted)}
+.goal .to{font-size:52px;color:var(--b)}
+
+.end{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;background:var(--panel)}
+.end .big{font-size:34px;font-weight:900;line-height:1.45}
+.end .loop{display:flex;gap:10px;font-size:14px;font-weight:700;color:var(--sub);align-items:center}
+.end .loop span{padding:6px 14px;border-radius:999px;background:var(--soft)}
+
+@media (max-width:860px){
+  .body{grid-template-columns:1fr}
+  .nav{flex-direction:row;overflow-x:auto;border-right:none;border-bottom:1px solid var(--line)}
+  .nav .lbl{display:none}
+  .nav button{white-space:nowrap}
+  .advs,.s5,.s6{grid-template-columns:1fr}
+  .steps{display:none}
+  .stage{padding:20px 16px}
+  .node .t{font-size:11px}
+  .node .c{width:44px;height:44px;margin-top:26px}
+  .node.next .c{width:56px;height:56px;margin-top:20px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>「振り返る」画面の理想形</h1>
+      <p>InvestSim コンセプトデモ。数値はすべて説明用のサンプル（投資歴2年・判断メモ24件の想定ユーザー）</p>
+    </div>
+    <div class="ctrl">
+      <button id="prev" type="button" aria-label="前の場面">← 前へ</button>
+      <button id="play" type="button">一時停止</button>
+      <button id="next" type="button" aria-label="次の場面">次へ →</button>
+    </div>
+  </div>
+
+  <div class="app">
+    <div class="bar">
+      <div class="logo">Invest<span>Sim</span></div>
+      <div class="steps"><span>見る</span><span>まねる</span><span>やる</span><span class="on">振り返る</span></div>
+      <div class="who">2026年11月の振り返り</div>
+    </div>
+    <div class="body">
+      <nav class="nav" id="nav" aria-label="振り返りの場面"><div class="lbl">今回のレポート</div></nav>
+      <div class="stage" id="stage"></div>
+    </div>
+    <div class="cap" aria-live="polite"><b>この場面</b><span id="cap"></span></div>
+  </div>
+</div>
+
+<!-- ===== scene templates ===== -->
+<template id="t0">
+  <div class="scene">
+    <div><div class="eyebrow">01 これまでの蓄積</div><div class="h">6ヶ月で24件。判断の質は少しずつ上がっている</div></div>
+    <div class="kpis">
+      <div class="kpi"><div class="v num"><span data-count="24">24</span><small>件</small></div><div class="l">書いた判断メモ</div></div>
+      <div class="kpi"><div class="v num"><span data-count="18">18</span><small>件</small></div><div class="l">結果が出たもの</div></div>
+      <div class="kpi"><div class="v num"><span data-count="66" data-from="52">66</span><small>点</small></div><div class="l">判断プロセス点（今月）<span class="up">+14</span></div></div>
+    </div>
+    <div class="row">
+      <div class="card" style="flex:1.15">
+        <div class="ct">最近のメモ</div>
+        <div class="memos">
+          <div class="memo"><span class="d">10/28</span>ファストリ　買い<span class="tag" style="background:var(--g)">業績</span></div>
+          <div class="memo"><span class="d">10/15</span>ソニーG　見送り<span class="tag" style="background:var(--b)">ニュース</span></div>
+          <div class="memo"><span class="d">10/03</span>任天堂　売り<span class="tag" style="background:var(--p)">チャート</span></div>
+          <div class="memo"><span class="d">9/22</span>トヨタ　買い<span class="tag" style="background:var(--b)">ニュース</span></div>
+        </div>
+      </div>
+      <div class="card"><div class="ct">月ごとのメモ数</div><svg id="bars1" viewBox="0 0 300 170" width="100%" role="img" aria-label="5月2件、6月3件、7月5件、8月4件、9月6件、10月4件"></svg></div>
+      <div class="card"><div class="ct">判断プロセス点（結果でなく考え方の点数）</div><svg id="line1" viewBox="0 0 300 170" width="100%" role="img" aria-label="5月52点から10月66点へ"></svg></div>
+    </div>
+  </div>
+</template>
+
+<template id="t1">
+  <div class="scene">
+    <div><div class="eyebrow">02 見えてきた傾向</div><div class="h">「なぜ買うか」は書けている。<em>「いつ降りるか」</em>が書けていない</div></div>
+    <div class="row">
+      <div class="card" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+        <svg id="donut" viewBox="0 0 200 200" width="190" height="190" role="img" aria-label="根拠の内訳 ニュース38%、チャート25%、業績21%、割安さ10%、リスク想定6%"></svg>
+        <div id="dleg" style="display:flex;flex-direction:column;gap:9px;font-size:14px;min-width:180px"></div>
+      </div>
+      <div class="card">
+        <div class="ct">メモに書けている項目の割合</div>
+        <div id="hb" style="display:flex;flex-direction:column;gap:14px"></div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="t2">
+  <div class="scene">
+    <div><div class="eyebrow">02 見えてきた傾向</div><div class="h">勝った11件のうち、<em>6件は「運」</em>だった可能性が高い</div></div>
+    <div class="row" style="align-items:stretch">
+      <div style="flex:1.3">
+        <div class="quadwrap">
+          <div class="qaxis">高 ← 判断の質 → 低</div>
+          <div class="quad" id="quad">
+            <div class="q" style="background:#E6EDF9"><div class="c num" style="color:var(--b)" data-n="3">0</div><div class="t">良い判断・負けた<small>不運。気にしすぎない</small></div></div>
+            <div class="q" style="background:#E3F1E8"><div class="c num" style="color:var(--g)" data-n="5">0</div><div class="t">良い判断・勝った<small>実力。再現したい型</small></div></div>
+            <div class="q" style="background:#F8E6E0"><div class="c num" style="color:var(--a)" data-n="4">0</div><div class="t">雑な判断・負けた<small>学びの宝庫</small></div></div>
+            <div class="q" id="qluck" style="background:#FAF0D9"><div class="c num" style="color:#93620A" data-n="6">0</div><div class="t">雑な判断・勝った<small>運。一番危ない</small></div></div>
+          </div>
+        </div>
+        <div class="xaxis"><span>負け</span><span>← 結果 →</span><span>勝ち</span></div>
+      </div>
+      <div class="card" style="flex:.8">
+        <div class="ct">根拠タイプ別・1回あたり平均結果</div>
+        <svg id="div1" viewBox="0 0 300 200" width="100%" role="img" aria-label="業績+3.4%、割安さ+1.8%、チャート+0.6%、ニュース−2.1%"></svg>
+        <div class="note">ニュース起点の判断だけがマイナス</div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="t3">
+  <div class="scene">
+    <div><div class="eyebrow">03 考え方へのアドバイス</div><div class="h">答えではなく、次に自分に聞くべき「問い」を返す</div></div>
+    <div class="advs">
+      <div class="adv"><div class="stripe" style="background:var(--a)"></div><div class="k">話題で買っている</div>
+        <div class="quote"><span data-type="最近ニュースでよく見るので。"></span><small>あなたのメモ（9/22 トヨタ）</small></div>
+        <div class="fact">ニュース起点の判断は平均 <b class="num">−2.1%</b></div>
+        <div class="ask"><span style="color:var(--a)">問い</span>そのニュース、もう株価に織り込まれていない？</div>
+        <div class="src"><i></i>参照した知識：「織り込み済み」の考え方</div></div>
+      <div class="adv"><div class="stripe" style="background:var(--m)"></div><div class="k">出口を決めずに入る</div>
+        <div class="quote"><span data-type="撤退条件：（空欄）"></span><small>24件中17件が空欄</small></div>
+        <div class="fact">負けた時の保有日数は勝ちの <b class="num">2.3倍</b></div>
+        <div class="ask"><span style="color:#93620A">問い</span>いくらで間違いを認めるか、買う前に1行書ける？</div>
+        <div class="src"><i></i>参照した知識：損小利大・事前の損切りルール</div></div>
+      <div class="adv"><div class="stripe" style="background:var(--b)"></div><div class="k">勝ちを実力と思いやすい</div>
+        <div class="quote"><span data-type="読み通りだった。"></span><small>あなたのメモ（8/30 振り返り欄）</small></div>
+        <div class="fact">勝ち11件中 <b class="num">6件</b> はプロセス点が低い</div>
+        <div class="ask"><span style="color:var(--b)">問い</span>同じ理由で、もう一度買う？</div>
+        <div class="src"><i></i>参照した知識：結果でなく過程で判断を評価する</div></div>
+    </div>
+    <div class="note">AIは売買の指示をしない。考え方の穴と、その指摘が何の知識に基づくかを示す</div>
+  </div>
+</template>
+
+<template id="t4">
+  <div class="scene">
+    <div><div class="eyebrow">04 このまま続けたら（AI予想）</div><div class="h">今のままと、<em>1つだけ</em>変えた場合の12ヶ月</div></div>
+    <div class="s5">
+      <div class="card">
+        <div class="legend" style="margin-bottom:6px"><span><i style="background:var(--a)"></i>A 今のまま</span><span><i style="background:var(--b)"></i>B 撤退条件を毎回1行書く</span></div>
+        <svg id="fan" viewBox="0 0 520 280" width="100%" role="img" aria-label="12ヶ月後 Aは中央値96（79〜112）、Bは中央値104（93〜115）"></svg>
+      </div>
+      <div class="mini">
+        <div class="card">
+          <div class="ct">起きやすさ（A と B）</div>
+          <div class="cmp" id="cmp"></div>
+        </div>
+        <div class="card">
+          <div class="ct">この予想の確かさ</div>
+          <div class="meter"><div id="meter"></div></div>
+          <div class="mlab"><span><b>低</b>：いま18件</span><span>30件で中</span><span>50件で高</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="disc">あなたの過去の判断ルールを過去の値動きに当てはめて繰り返し試算したもの。将来の値動きや売買を予想・推奨するものではありません</div>
+  </div>
+</template>
+
+<template id="t5">
+  <div class="scene">
+    <div><div class="eyebrow">05 今回の分析</div><div class="h">前回より伸びたところ、まだ弱いところ</div></div>
+    <div class="s6">
+      <div class="card">
+        <div class="legend"><span><i style="background:var(--b)"></i>今回</span><span><i style="background:none;border:2px dashed var(--muted)"></i>前回</span></div>
+        <svg id="radar" viewBox="0 0 440 330" width="100%" role="img" aria-label="根拠の具体性62→70、リスク想定30→38、出口の計画25→29、情報源の幅40→52、記録の継続55→75"></svg>
+      </div>
+      <div class="evs">
+        <div class="ev"><div class="ic" style="background:var(--g)">○</div><div class="tt">良かったところ</div><div class="it">7月以降、毎月4件以上書き続けた／業績を根拠にした判断が 12%→21%</div></div>
+        <div class="ev"><div class="ic" style="background:var(--a)">△</div><div class="tt">課題</div><div class="it">撤退条件が7割空欄。出口の計画は +4 でほぼ横ばい</div></div>
+        <div class="ev"><div class="ic" style="background:var(--b)">→</div><div class="tt">次に活かすこと</div><div class="it">買う前に「撤退ライン」を1行／ニュースで買う前に「もう織り込み済み？」と自問</div></div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="t6">
+  <div class="scene">
+    <div><div class="eyebrow">06 次に学ぶこと</div><div class="h">弱点から逆算して、学ぶ順番を入れ替える</div></div>
+    <div class="path">
+      <div class="track"><div class="fill" id="tfill"></div></div>
+      <div class="nodes" id="nodes">
+        <div class="node done"><div class="c">✓</div><div class="t">PER・PBR<br>の基本</div></div>
+        <div class="node done"><div class="c">✓</div><div class="t">決算書の<br>読み方入門</div></div>
+        <div class="node done"><div class="c">✓</div><div class="t">分散投資</div></div>
+        <div class="node next"><div class="c">4<div class="ring" id="ring"></div></div><div class="t">損切りと<br>撤退ルール</div><div class="why">出口の計画 29点</div></div>
+        <div class="node next2"><div class="c">5</div><div class="t">「織り込み済み」<br>とは何か</div><div class="why">ニュース起点 −2.1%</div></div>
+        <div class="node later"><div class="c">6</div><div class="t">ポジション<br>サイズ</div></div>
+        <div class="node later"><div class="c">7</div><div class="t">認知<br>バイアス</div></div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="card"><div class="ct">なぜ ④ が先？</div><div style="font-size:18px;font-weight:900;line-height:1.6">今の損失の多くは<br><span style="color:var(--a)">「降りどき」がないこと</span>から来ている</div></div>
+      <div class="card"><div class="ct">次回の振り返りで見る数字：撤退条件を書けた割合</div><div class="goal"><span class="from num">29%</span><span style="color:var(--muted);font-size:24px">→</span><span class="to num"><span data-count="70" data-from="29">70</span>%</span></div></div>
+    </div>
+  </div>
+</template>
+
+<template id="t7">
+  <div class="scene">
+    <div class="end">
+      <div class="big">書くほど、自分の判断のクセが見えてくる</div>
+      <div class="loop"><span>書く</span>→<span>ためる</span>→<span>気づく</span>→<span>学ぶ</span>→<span>また書く</span></div>
+      <div class="note" style="margin-top:8px">InvestSim「振り返る」コンセプトデモ</div>
+    </div>
+  </div>
+</template>
+
+<script>
+(() => {
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const E = 'cubic-bezier(.2,.75,.2,1)';
+const NS = 'http://www.w3.org/2000/svg';
+const C = {a:'#D2502C',b:'#2563C9',g:'#2F8A57',m:'#D69A1E',p:'#8A5AA8',ink:'#141920',sub:'#535B65',mut:'#7D858E',line:'#E2E5E1',soft:'#F4F5F2'};
+const k = RM ? 0 : 1;
+let live = [];   // pending timers for current scene
+
+function A(el, frames, dur, delay=0, ease=E){ if(!el) return; return el.animate(frames,{duration:dur*k||1,delay:delay*k,easing:ease,fill:'both'}); }
+function later(fn, ms){ const t=setTimeout(fn, ms*k); live.push(t); }
+function s(tag, attrs={}, parent){ const e=document.createElementNS(NS,tag); for(const [x,v] of Object.entries(attrs)) e.setAttribute(x,v); if(parent) parent.appendChild(e); return e; }
+function count(el, to, dur, delay=0, from=0, fmt=v=>Math.round(v)){
+  if(!el) return; el.textContent = fmt(from);
+  later(()=>{ const t0=performance.now(); const step=t=>{ const p=Math.min(1,(t-t0)/(dur*k||1)); const e=1-Math.pow(1-p,3); el.textContent=fmt(from+(to-from)*e); if(p<1) requestAnimationFrame(step); }; requestAnimationFrame(step); }, delay);
+}
+function draw(path, dur, delay=0){ const L=path.getTotalLength(); path.style.strokeDasharray=L; A(path,[{strokeDashoffset:L},{strokeDashoffset:0}],dur,delay); }
+function fadeUp(el, delay=0, dist=14, dur=600){ return A(el,[{opacity:0,transform:`translateY(${dist}px)`},{opacity:1,transform:'none'}],dur,delay); }
+function type(el, text, delay=0, speed=55){ el.textContent=''; for(let i=0;i<text.length;i++) later(()=>{ el.textContent=text.slice(0,i+1); }, delay+i*speed); }
+
+/* ---------- scenes ---------- */
+const scenes = [
+{ nav:'これまでの蓄積', dur:8500, cap:'書いたメモが積み上がり、「考え方の点数」が上がっていく様子が一目でわかる',
+  run(root){
+    root.querySelectorAll('.kpi').forEach((e,i)=>fadeUp(e,i*120));
+    root.querySelectorAll('[data-count]').forEach((e,i)=>count(e,+e.dataset.count,1400,200+i*120,+(e.dataset.from||0)));
+    root.querySelectorAll('.memo').forEach((e,i)=>A(e,[{opacity:0,transform:'translateY(-22px) scale(.98)'},{opacity:1,transform:'none'}],550,500+i*220));
+    // bars
+    const sv=root.querySelector('#bars1'), vals=[2,3,5,4,6,4], ms=['5月','6月','7月','8月','9月','10月'], base=140;
+    s('line',{x1:0,x2:300,y1:base,y2:base,stroke:C.ink,'stroke-width':1},sv);
+    vals.forEach((v,i)=>{ const x=14+i*48, h=v*18;
+      const r=s('rect',{x,y:base-h,width:30,height:h,rx:4,fill:i===5?C.b:'#9DB8E6'},sv);
+      r.style.transformOrigin=`0 ${base}px`; A(r,[{transform:'scaleY(0)'},{transform:'scaleY(1)'}],700,700+i*110);
+      const t=s('text',{x:x+15,y:base-h-7,'text-anchor':'middle','font-size':14,'font-weight':900,fill:C.ink},sv); t.textContent=v; A(t,[{opacity:0},{opacity:1}],300,1200+i*110);
+      const l=s('text',{x:x+15,y:162,'text-anchor':'middle','font-size':11,fill:C.mut},sv); l.textContent=ms[i]; });
+    // line
+    const lv=root.querySelector('#line1'), pts=[52,55,58,61,60,66], X=i=>18+i*52, Y=v=>140-(v-45)*5;
+    [50,60].forEach(v=>{ s('line',{x1:10,x2:290,y1:Y(v),y2:Y(v),stroke:C.line},lv); const t=s('text',{x:296,y:Y(v)+4,'font-size':10,fill:C.mut,'text-anchor':'end'},lv); t.textContent=v; });
+    const p=s('path',{d:pts.map((v,i)=>(i?'L':'M')+X(i)+','+Y(v)).join(' '),fill:'none',stroke:C.b,'stroke-width':2.5,'stroke-linejoin':'round'},lv);
+    draw(p,1600,1100);
+    pts.forEach((v,i)=>{ const c=s('circle',{cx:X(i),cy:Y(v),r:4.5,fill:C.b,stroke:'#fff','stroke-width':2},lv); A(c,[{opacity:0},{opacity:1}],200,1100+i*260);
+      const l=s('text',{x:X(i),y:162,'text-anchor':'middle','font-size':11,fill:C.mut},lv); l.textContent=ms[i]; });
+    const end=s('text',{x:X(5)-10,y:Y(66)-4,'text-anchor':'end','font-size':16,'font-weight':900,fill:C.ink},lv); end.textContent='66'; A(end,[{opacity:0},{opacity:1}],400,2700);
+    const st=s('text',{x:X(0),y:Y(52)-12,'text-anchor':'middle','font-size':13,'font-weight':700,fill:C.sub},lv); st.textContent='52';
+  }},
+{ nav:'見えてきた傾向', dur:8500, cap:'何を根拠に判断しがちか、何を書き忘れがちかをAIが自動で集計する',
+  run(root){
+    const sv=root.querySelector('#donut'), seg=[['ニュース・テーマ',38,C.b],['チャート',25,C.p],['業績・決算',21,C.g],['割安さ',10,C.m],['リスク想定',6,C.a]];
+    const r=74, Cc=2*Math.PI*r; let acc=0;
+    const g=s('g',{transform:'rotate(-90 100 100)'},sv);
+    seg.forEach(([n,v,col],i)=>{ const len=Cc*v/100, gap=2.5;
+      const c=s('circle',{cx:100,cy:100,r,fill:'none',stroke:col,'stroke-width':30,'stroke-dashoffset':-acc},g);
+      A(c,[{strokeDasharray:`0 ${Cc}`},{strokeDasharray:`${len-gap} ${Cc-len+gap}`}],650,300+i*420);
+      acc+=len; });
+    const t1=s('text',{x:100,y:100,'text-anchor':'middle','font-size':34,'font-weight':900,fill:C.ink},sv); t1.textContent='24';
+    const t2=s('text',{x:100,y:122,'text-anchor':'middle','font-size':11,fill:C.sub},sv); t2.textContent='件の判断メモ';
+    const lg=root.querySelector('#dleg');
+    seg.forEach(([n,v,col],i)=>{ const d=document.createElement('div'); d.style.cssText='display:flex;align-items:center;gap:8px';
+      d.innerHTML=`<i style="width:12px;height:12px;border-radius:3px;background:${col};display:inline-block"></i>${n}<b class="num" style="margin-left:auto;font-size:16px">${v}%</b>`; lg.appendChild(d); fadeUp(d,300+i*420,6,400); });
+    const hb=root.querySelector('#hb'), rows=[['買う理由',96,C.b],['想定する保有期間',63,C.b],['撤退する条件',29,C.a],['逆のシナリオ',17,C.a]];
+    rows.forEach(([n,v,col],i)=>{ const d=document.createElement('div');
+      d.innerHTML=`<div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px"><span>${n}</span><b class="num" style="font-size:17px"><span>0</span>%</b></div><div style="height:12px;background:${C.soft};border-radius:3px;overflow:hidden"><div style="height:100%;width:${v}%;background:${col};border-radius:3px;transform-origin:left"></div></div>`;
+      hb.appendChild(d); const bar=d.querySelector('div>div>div'); A(bar,[{transform:'scaleX(0)'},{transform:'scaleX(1)'}],900,2600+i*250); count(d.querySelector('b span'),v,900,2600+i*250); });
+    later(()=>{ const tag=document.createElement('div'); tag.textContent='7割が空欄'; tag.style.cssText=`display:inline-block;font-size:12px;font-weight:900;color:#fff;background:${C.a};padding:4px 10px;border-radius:4px;margin-top:-4px`;
+      hb.children[2].appendChild(tag); A(tag,[{opacity:0,transform:'scale(.6)'},{opacity:1,transform:'scale(1)'}],450,0,'cubic-bezier(.3,1.6,.5,1)');
+      A(hb.children[2],[{background:'transparent'},{background:'#FBEAE4'},{background:'transparent'}],1400,200); }, 4200);
+  }},
+{ nav:'運と実力の切り分け', dur:9000, cap:'勝ち負けではなく「判断の質 × 結果」で並べ直すと、運で勝った判断が浮かび上がる',
+  run(root){
+    const quad=root.querySelector('#quad'), qs=[...quad.querySelectorAll('.q')], W=quad.clientWidth, H=quad.clientHeight;
+    qs.forEach(q=>q.style.opacity=.35);
+    const target=[3,5,4,6], cols=[C.b,C.g,C.a,'#B07A10'], dots=[];
+    // quadrant origins (cell index order: TL,TR,BL,BR)
+    const cw=(W-6)/2, ch=(H-6)/2;
+    let n=0;
+    target.forEach((cnt,qi)=>{ const ox=(qi%2)*(cw+6), oy=Math.floor(qi/2)*(ch+6);
+      for(let j=0;j<cnt;j++){ const d=document.createElement('div'); d.className='dot'; d.style.background=cols[qi]; quad.appendChild(d);
+        const tx=ox+cw-24-(j%3)*18, ty=oy+18+Math.floor(j/3)*18;
+        A(d,[{transform:`translate(${W/2-6}px,${H/2-6}px) scale(0)`,opacity:0},{transform:`translate(${W/2-6}px,${H/2-6}px) scale(1.2)`,opacity:1,offset:.25},{transform:`translate(${tx}px,${ty}px) scale(1)`,opacity:1}],1100,300+n*120);
+        n++; } });
+    qs.forEach((q,i)=>{ later(()=>A(q,[{opacity:.35},{opacity:1}],400),900+i*500); count(q.querySelector('.c'),+q.querySelector('.c').dataset.n,700,900+i*500); });
+    later(()=>{ const l=root.querySelector('#qluck'); l.classList.add('hl'); A(l,[{transform:'scale(1)'},{transform:'scale(1.04)'},{transform:'scale(1)'}],700); qs.forEach((q,i)=>{ if(i!==3) A(q,[{opacity:1},{opacity:.45}],500); }); }, 3800);
+    // diverging
+    const sv=root.querySelector('#div1'), rows=[['業績・決算',3.4],['割安さ',1.8],['チャート',0.6],['ニュース',-2.1]], mid=170, sc=28;
+    s('line',{x1:mid,x2:mid,y1:4,y2:182,stroke:C.mut},sv);
+    rows.forEach(([n,v],i)=>{ const y=14+i*44, col=v>=0?C.g:C.a;
+      const t=s('text',{x:0,y:y+17,'font-size':13,fill:C.ink},sv); t.textContent=n;
+      const r=s('rect',{x:v>=0?mid:mid+v*sc,y,width:Math.abs(v)*sc,height:22,rx:3,fill:col},sv);
+      r.style.transformOrigin=`${mid}px 0`; A(r,[{transform:'scaleX(0)'},{transform:'scaleX(1)'}],700,4600+i*200);
+      const tv=s('text',{x:v>=0?mid+v*sc+6:mid+6,y:y+16,'font-size':13,'font-weight':900,fill:C.ink},sv); tv.textContent=(v>0?'+':'')+v+'%'; A(tv,[{opacity:0},{opacity:1}],300,5100+i*200); });
+    const z=s('text',{x:mid,y:198,'text-anchor':'middle','font-size':10,fill:C.mut},sv); z.textContent='0%';
+  }},
+{ nav:'AIのアドバイス', dur:10500, cap:'あなたが実際に書いた一文を引用し、数字で裏付け、最後は「問い」で返す',
+  run(root){
+    const cards=[...root.querySelectorAll('.adv')];
+    cards.forEach((c,i)=>{ const base=i*2600;
+      fadeUp(c,base,18,500);
+      const q=c.querySelector('[data-type]'); type(q,q.dataset.type,base+400,60);
+      fadeUp(c.querySelector('.fact'),base+1200,8,400);
+      fadeUp(c.querySelector('.ask'),base+1700,8,450);
+      fadeUp(c.querySelector('.src'),base+2100,4,350); });
+  }},
+{ nav:'このまま続けたら', dur:10000, cap:'今の書き方を続けた未来と、1つだけ変えた未来を「幅」で比べる（確定した予言ではない）',
+  run(root){
+    const sv=root.querySelector('#fan'), pl=40, pr=130, pt=10, pb=30, w=520, h=280;
+    const X=i=>pl+(w-pl-pr)*i/12, Y=v=>pt+(h-pt-pb)*(122-v)/(122-74);
+    [80,90,100,110,120].forEach(v=>{ s('line',{x1:pl,x2:w-pr,y1:Y(v),y2:Y(v),stroke:C.line},sv); const t=s('text',{x:pl-8,y:Y(v)+4,'text-anchor':'end','font-size':11,fill:C.mut},sv); t.textContent=v; });
+    [[0,'今'],[6,'6ヶ月'],[12,'12ヶ月']].forEach(([i,l])=>{ const t=s('text',{x:X(i),y:h-8,'text-anchor':'middle','font-size':11,fill:C.mut},sv); t.textContent=l; });
+    const base=s('line',{x1:pl,x2:w-pr,y1:Y(100),y2:Y(100),stroke:C.ink,'stroke-dasharray':'3 4'},sv);
+    function scen(med,lo,hi,col,op,delay,label,sub,dy){
+      const M=[...Array(13)].map((_,i)=>100+(med-100)*i/12), L=[...Array(13)].map((_,i)=>100+(lo-100)*Math.sqrt(i/12)), Hh=[...Array(13)].map((_,i)=>100+(hi-100)*Math.sqrt(i/12));
+      const band=s('path',{d:'M'+Hh.map((v,i)=>X(i)+','+Y(v)).join(' L')+' L'+L.map((v,i)=>X(i)+','+Y(v)).reverse().join(' L')+'Z',fill:col,'fill-opacity':op},sv);
+      A(band,[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0% 0 0)'}],1800,delay,'cubic-bezier(.4,0,.2,1)');
+      const ln=s('path',{d:'M'+M.map((v,i)=>X(i)+','+Y(v)).join(' L'),fill:'none',stroke:col,'stroke-width':2.5},sv); draw(ln,1800,delay);
+      const dot=s('circle',{cx:X(12),cy:Y(med),r:5,fill:col,stroke:'#fff','stroke-width':2},sv); A(dot,[{opacity:0,transform:'scale(0)'},{opacity:1,transform:'scale(1)'}],300,delay+1800);
+      dot.style.transformOrigin=`${X(12)}px ${Y(med)}px`;
+      const g=s('g',{},sv); const t=s('text',{x:X(12)+12,y:Y(med)+dy,'font-size':13,'font-weight':900,fill:C.ink},g); t.textContent=label;
+      const t2=s('text',{x:X(12)+12,y:Y(med)+dy+16,'font-size':11,fill:C.sub},g); t2.textContent=sub; A(g,[{opacity:0},{opacity:1}],400,delay+1900);
+    }
+    scen(96,79,112,C.a,.13,300,'A 今のまま','中央値96（79–112）',10);
+    scen(104,93,115,C.b,.17,2600,'B 撤退条件を書く','中央値104（93–115）',-14);
+    const cmp=root.querySelector('#cmp'), rows=[['−15%以上の大負けを経験',62,24],['12ヶ月後にマイナス',54,38],['途中で一番へこむ幅',21,11]];
+    rows.forEach(([n,a,b],i)=>{ const d=document.createElement('div'); d.style.marginBottom='10px';
+      d.innerHTML=`<div class="lab">${n}</div>`+[['A',a,C.a],['B',b,C.b]].map(([t,v,col])=>`<div class="ln"><i>${t}</i><div class="tr"><div class="fill" style="width:${v/70*100}%;background:${col};transform-origin:left"></div></div><span class="val num">${i===2?'−':''}<span>0</span>%</span></div>`).join('');
+      cmp.appendChild(d);
+      d.querySelectorAll('.fill').forEach((f,j)=>{ A(f,[{transform:'scaleX(0)'},{transform:'scaleX(1)'}],700,4800+i*300+j*120); });
+      d.querySelectorAll('.val span').forEach((e,j)=>count(e,[a,b][j],700,4800+i*300+j*120)); });
+    A(root.querySelector('#meter'),[{width:'0%'},{width:'30%'}],1200,6600);
+  }},
+{ nav:'今回の分析', dur:8500, cap:'前回の自分と重ねて比べる。伸びた所・弱い所・次の一手を3行で',
+  run(root){
+    const sv=root.querySelector('#radar'), ax=['根拠の具体性','リスク想定','出口の計画','情報源の幅','記録の継続'], prev=[62,30,25,40,55], now=[70,38,29,52,75];
+    const cx=220, cy=170, R=110, n=5;
+    const P=(i,v)=>{ const a=-Math.PI/2+2*Math.PI*i/n; return [cx+R*v/100*Math.cos(a), cy+R*v/100*Math.sin(a)]; };
+    [25,50,75,100].forEach(lv=>s('polygon',{points:ax.map((_,i)=>P(i,lv).join(',')).join(' '),fill:'none',stroke:C.line},sv));
+    ax.forEach((_,i)=>{ const [x,y]=P(i,100); s('line',{x1:cx,y1:cy,x2:x,y2:y,stroke:C.line},sv); });
+    s('polygon',{points:prev.map((v,i)=>P(i,v).join(',')).join(' '),fill:'none',stroke:C.mut,'stroke-width':2,'stroke-dasharray':'4 4'},sv);
+    const poly=s('polygon',{points:prev.map((v,i)=>P(i,v).join(',')).join(' '),fill:C.b,'fill-opacity':.15,stroke:C.b,'stroke-width':2.5},sv);
+    const dots=now.map((v,i)=>s('circle',{cx:P(i,prev[i])[0],cy:P(i,prev[i])[1],r:4.5,fill:C.b,stroke:'#fff','stroke-width':2},sv));
+    ax.forEach((a,i)=>{ const [x,y]=P(i,132), anc=Math.abs(x-cx)<10?'middle':(x>cx?'start':'end');
+      const t=s('text',{x,y,'text-anchor':anc,'font-size':13,'font-weight':900,fill:i===2?C.a:C.ink},sv); t.textContent=a;
+      const d=s('text',{x,y:y+16,'text-anchor':anc,'font-size':12,fill:C.sub},sv); d.textContent=`${prev[i]} → ${now[i]}（+${now[i]-prev[i]}）`; A(d,[{opacity:0},{opacity:1}],400,2200); });
+    later(()=>{ const t0=performance.now(), dur=1600*k||1; const step=t=>{ const p=Math.min(1,(t-t0)/dur), e=1-Math.pow(1-p,3);
+      const cur=prev.map((v,i)=>v+(now[i]-v)*e); poly.setAttribute('points',cur.map((v,i)=>P(i,v).join(',')).join(' '));
+      dots.forEach((d,i)=>{ const [x,y]=P(i,cur[i]); d.setAttribute('cx',x); d.setAttribute('cy',y); }); if(p<1) requestAnimationFrame(step); }; requestAnimationFrame(step); }, 700);
+    root.querySelectorAll('.ev').forEach((e,i)=>A(e,[{opacity:0,transform:'translateX(24px)'},{opacity:1,transform:'none'}],550,2800+i*650));
+  }},
+{ nav:'次に学ぶこと', dur:8500, cap:'学習パスは固定ではなく、今回見つかった弱点に合わせて順番が入れ替わる',
+  run(root){
+    const nodes=[...root.querySelectorAll('.node')];
+    nodes.forEach((nd,i)=>{ A(nd.querySelector('.c'),[{transform:'scale(0)'},{transform:'scale(1.12)',offset:.7},{transform:'scale(1)'}],500,200+i*260); fadeUp(nd.querySelector('.t'),300+i*260,6,400); const w=nd.querySelector('.why'); if(w) fadeUp(w,2400,4,400); });
+    A(root.querySelector('#tfill'),[{width:'0%'},{width:'38%'}],1200,300);
+    const ring=root.querySelector('#ring');
+    A(ring,[{transform:'scale(1)',opacity:.9},{transform:'scale(1.35)',opacity:0}],1400,2400,'ease-out');
+    later(()=>{ if(!RM) ring.animate([{transform:'scale(1)',opacity:.9},{transform:'scale(1.35)',opacity:0}],{duration:1400,iterations:Infinity,easing:'ease-out'}); },3800);
+    root.querySelectorAll('.row .card').forEach((c,i)=>fadeUp(c,3200+i*300));
+    root.querySelectorAll('[data-count]').forEach(e=>count(e,+e.dataset.count,1400,4000,+e.dataset.from));
+  }},
+{ nav:'まとめ', dur:5000, cap:'振り返りが次の「書く」につながり、ループが回るほど判断が良くなる',
+  run(root){
+    fadeUp(root.querySelector('.big'),100,16,700);
+    root.querySelectorAll('.loop span').forEach((e,i)=>A(e,[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],400,700+i*250));
+  }},
+];
+
+/* ---------- player ---------- */
+const nav=document.getElementById('nav'), stage=document.getElementById('stage'), cap=document.getElementById('cap'), playBtn=document.getElementById('play');
+const btns=scenes.map((sc,i)=>{ const b=document.createElement('button'); b.type='button'; b.innerHTML=`<span class="n">${i+1}</span>${sc.nav}<span class="prog"></span>`; b.addEventListener('click',()=>go(i)); nav.appendChild(b); return b; });
+let cur=-1, playing=true, adv=null, progAnim=null;
+function clear(){ live.forEach(clearTimeout); live=[]; clearTimeout(adv); if(progAnim) progAnim.cancel(); }
+function go(i){
+  clear(); cur=(i+scenes.length)%scenes.length;
+  stage.innerHTML=''; stage.appendChild(document.getElementById('t'+cur).content.cloneNode(true));
+  const root=stage.firstElementChild; cap.textContent=scenes[cur].cap;
+  btns.forEach((b,j)=>{ b.classList.toggle('cur',j===cur); b.classList.toggle('done',j<cur); b.setAttribute('aria-current',j===cur?'step':'false'); });
+  requestAnimationFrame(()=>scenes[cur].run(root));
+  const pr=btns[cur].querySelector('.prog');
+  progAnim=pr.animate([{width:'0%'},{width:'100%'}],{duration:scenes[cur].dur,fill:'forwards'});
+  if(!playing) progAnim.pause();
+  if(playing) adv=setTimeout(()=>go(cur+1), scenes[cur].dur);
+}
+playBtn.addEventListener('click',()=>{ playing=!playing; playBtn.textContent=playing?'一時停止':'再生';
+  if(playing){ go(cur); } else { clearTimeout(adv); if(progAnim) progAnim.pause(); } });
+document.getElementById('prev').addEventListener('click',()=>go(cur-1));
+document.getElementById('next').addEventListener('click',()=>go(cur+1));
+document.fonts && document.fonts.ready.then(()=>{});
+go(0);
+})();
+</script>
+</body>
+</html>

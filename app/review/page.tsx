@@ -1,10 +1,14 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { LoginLink } from '@/components/LoginLink'
 import { PriceSincePanel } from '@/components/review/PriceSincePanel'
 import { HabitSummary } from '@/components/habits/HabitSummary'
+import { ReviewReport, recentRecordsOf, reportItemsOf } from '@/components/review-report/ReviewReport'
+import { aggregateReport } from '@/lib/review/report/aggregate'
+import { isClosed, plannedDeadline } from '@/lib/review/report/outcome'
+import { notFetchedText } from '@/lib/review/report/text'
 import { buildJudgements, type Judgement } from '@/lib/review/judgement'
 import { buildRecords, matchRecordId } from '@/lib/review/record'
 import { findPattern, keyOf, MIN_RECORDS, type Pattern } from '@/lib/review/patterns'
@@ -12,6 +16,7 @@ import { isNoRule, parseExitLevel } from '@/lib/review/exit-rule'
 import { parseReason } from '@/lib/trade/reason'
 import { MIN_ELAPSED_BUSINESS_DAYS } from '@/lib/entry/answer-examples'
 import { SHOW_AI_WATCH } from '@/lib/features'
+import type { PriceSource } from '@/lib/review/report/types'
 import type { HistoricalBar } from '@/types'
 import type { Period } from '@/lib/market'
 import {
@@ -123,6 +128,21 @@ function periodFor(entryAt: number, now: number): Period {
 
 /** 図を付ける件数の上限（新しい順）。Yahoo の 429 を避ける（designer 2026-09-29 の推測値・未実測） */
 const MAX_FIGURES = 3
+
+/**
+ * 「振り返りのレポート」のために日足を取りに行く銘柄の上限（2026-11-07 PLAN-phase1.md）。保有中で予定の期間が過ぎた記録の銘柄だけ、
+ * 重複を除いて新しい買いの順に、1銘柄ずつ直列で取る（Yahoo の 429 を避ける）。7銘柄目以降の記録は取りに行かず、件数を注記する。
+ */
+const MAX_REPORT_SYMBOLS = 6
+
+/** レポートの日足1銘柄あたりの待ち時間（ms）。超えたら取れなかった（null＝unpriced）として次へ（2026-11-08 reviewer W8） */
+const REPORT_FETCH_TIMEOUT_MS = 10_000
+
+/**
+ * レポートの日足。bars にキーが無い銘柄＝取りに行っていない（上限）、null＝取りに行ったが取れなかった（reportItemsOf が分ける）。
+ * source は材料ごとの棒の直下に出す出所と時点（応答の Date ヘッダ・R8）。
+ */
+type ReportPrices = { bars: Record<string, HistoricalBar[] | null>; source: PriceSource }
 
 /** 中央 760px に絞る。地は root の <body className="bg-background">（--bg・唯一の不透明な面）が塗る。節の間は 32px（見出しの上 ＞ 下）。 */
 function Ground({ children }: { children: React.ReactNode }) {
@@ -422,6 +442,10 @@ export default function ReviewPage() {
   // null = まだ判定中。false = 未ログイン（この面は «記録を見る» 面なのでログインが要る）。
   const [signedIn, setSignedIn] = useState<boolean | null>(null)
   const [now] = useState(() => Date.now())
+  // 振り返りのレポートの日足（予定の期間が過ぎた保有中の銘柄だけ）。null＝取得中。取れなかった銘柄は bars: null（値で埋めない）
+  const [reportPrices, setReportPrices] = useState<ReportPrices | null>(null)
+  // 記録をやり直したあとに、前の取得の結果が後から届いて上書きしないための番号
+  const reportRun = useRef(0)
 
   const applyPortfolio = (p: Portfolio) => {
     setPortfolio(p)
@@ -451,6 +475,53 @@ export default function ReviewPage() {
       setPrices({})
       setQuotedAt({})
       setLoadingPrices(false)
+    }
+
+    // 振り返りのレポートの日足: 保有中で予定の期間が過ぎた記録の銘柄だけ。重複除去・新しい買いの順・最大 MAX_REPORT_SYMBOLS 銘柄を直列で
+    {
+      const run = ++reportRun.current
+      const due = buildRecords(p.trades)
+        .filter(r => {
+          if (isClosed(r)) return false
+          const deadline = plannedDeadline(r)
+          return deadline !== null && deadline <= now
+        })
+        .sort((a, b) => b.entryAt - a.entryAt)
+      const oldestDue = new Map<string, number>()
+      for (const r of due) oldestDue.set(r.symbol, Math.min(oldestDue.get(r.symbol) ?? Infinity, r.entryAt))
+      const fetchSymbols = Array.from(oldestDue.keys()).slice(0, MAX_REPORT_SYMBOLS)
+      // 取りに行かなかった銘柄は bars にキーを作らない（reportItemsOf が notFetched にし、件数は aggregate の notFetchedCount から出す＝二重に数えない）
+      setReportPrices(fetchSymbols.length === 0 ? { bars: {}, source: { kind: 'none' } } : null)
+      if (fetchSymbols.length > 0) {
+        void (async () => {
+          const bars: Record<string, HistoricalBar[] | null> = {}
+          const ats: number[] = []
+          let gotAny = false
+          for (const symbol of fetchSymbols) {
+            // 1銘柄ごとに時間切れを付ける。超えたら abort して null（値で埋めない＝原則9）。ページ全体は落とさない
+            const ac = new AbortController()
+            const timer = setTimeout(() => ac.abort(), REPORT_FETCH_TIMEOUT_MS)
+            try {
+              const r = await fetch(`/api/stocks/${encodeURIComponent(symbol)}/history?period=${periodFor(oldestDue.get(symbol)!, now)}`, { signal: ac.signal })
+              const body = r.ok ? ((await r.json()) as unknown) : null
+              bars[symbol] = Array.isArray(body) ? (body as HistoricalBar[]) : null
+              if (bars[symbol] !== null) {
+                gotAny = true
+                // 取得時点は応答の Date ヘッダ（図の取得と同じやり方）。読めなければ時点を作らない
+                const at = Date.parse(r.headers.get('date') ?? '')
+                if (!Number.isNaN(at)) ats.push(at)
+              }
+            } catch {
+              bars[symbol] = null
+            } finally {
+              clearTimeout(timer)
+            }
+          }
+          // 時点は取れた銘柄のうちいちばん古い応答（いちばん古い数字の時点を名乗る）
+          const source: PriceSource = gotAny ? { kind: 'yahoo', at: ats.length > 0 ? Math.min(...ats) : null } : { kind: 'failed' }
+          if (run === reportRun.current) setReportPrices({ bars, source })
+        })()
+      }
     }
 
     // 図の日足: 新しい順に MAX_FIGURES 件まで。同じ銘柄は1回で、いちばん古い買いを覆う期間を取る
@@ -561,7 +632,27 @@ export default function ReviewPage() {
       {/* 主役: 過去の取引を入れる（この画面で唯一の主ボタン・常に出す） */}
       <BackfillLead />
 
-      {/* 書いたことと、したことのまとめ（S-H1・2026-10-25・DESIGN.md §6-20）。売り終えた記録だけを、書いた欄と売買の日で数える。
+      {/* 振り返りのレポート（Phase 1・2026-11-07・PLAN-phase1.md・DESIGN.md §6-21）。主ボタンの直下。
+          この部分だけ横幅を広げる（目次 180px＋本文。他の節は 760px のまま）。md 未満は他の節と同じ幅。
+          日足を取り終えるまでは、価格に関係ない 01（件数・点）・02①・05 を先に出し、結果の数と 02② は取得中の文にする
+          （取得中の記録を「出せなかった」と見せない。2026-11-08 reviewer W8） */}
+      <div className="md:relative md:left-1/2 md:w-[min(1104px,calc(100vw-3rem))] md:-translate-x-1/2">
+        {(() => {
+          const aggregate = aggregateReport(reportItemsOf(records, reportPrices?.bars ?? {}, now), now)
+          const notFetched = aggregate.quadrants.notFetchedCount
+          return (
+            <ReviewReport
+              aggregate={aggregate}
+              notes={reportPrices !== null && notFetched > 0 ? [notFetchedText(notFetched)] : []}
+              recent={recentRecordsOf(records)}
+              priceSource={reportPrices?.source ?? { kind: 'none' }}
+              outcomesLoading={reportPrices === null}
+            />
+          )
+        })()}
+      </div>
+
+      {/* 書いたことと、したことのまとめ（S-H1・2026-10-25・DESIGN.md §6-20）。2026-11-07 に振り返りのレポートの下へ移した（PLAN D4）。売り終えた記録だけを、書いた欄と売買の日で数える。
           渡っているのは ReviewRecord そのもの（損益・株価の欄も含む）。ただし検出器の型（HabitRecordInput）に損益・株価の欄が無いので、まとめはそれを読めない。上の「あなたのクセが、1つ見えてきた。」の行と findPattern はそのまま */}
       <HabitSummary records={records} />
 

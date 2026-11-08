@@ -88,9 +88,21 @@ const codeOf = (files: string[]) => files.map(f => [f, stripComments(read(f))] a
 
 console.log('■ 1. 合成スコアを作っていない（lib/review/**・app/review/**）')
 check('lib/review に patterns.ts・exit-rule.ts・judgement.ts がある', exists('lib/review/patterns.ts') && exists('lib/review/exit-rule.ts') && exists('lib/review/judgement.ts'))
-for (const [f, src] of codeOf([...LIB_REVIEW, ...APP_REVIEW])) {
+// lib/review/report/** だけは対象外（オーナー決定 2026-11-07・docs/review-redesign/PLAN-phase1.md）。
+// 「振り返りのレポート」の判断プロセス点（SCORE_WEIGHTS・PROCESS_THRESHOLD）をこの1フォルダに置くと決めたため。
+// 点の計算を lib/review の外へ逃がしてこの検査をすり抜けることは許さない（除外はこの1フォルダだけ）。中身の検査は scripts/check-review-report.ts。
+check('lib/review/report/score.ts がある（点の置き場所はここだけ）', exists('lib/review/report/score.ts'))
+const SCORE_FREE = [...LIB_REVIEW.filter(f => !f.startsWith('lib/review/report/')), ...APP_REVIEW]
+for (const [f, src] of codeOf(SCORE_FREE)) {
   const hits = [/\bscore\b/i, /点数|採点|得点|\d点/, /評価/, /ランク/, /偏差/].map(re => re.exec(src)?.[0]).filter(Boolean)
   check(`${f}: score／点数／評価／ランク／偏差 が無い`, hits.length === 0, hits.join(' / '))
+}
+// 2026-11-08 reviewer W7: 点の配点と線（SCORE_WEIGHTS・PROCESS_THRESHOLD）を画面の側で作り直していない。
+// /review・1件のふりかえり・レポートの部品・開発用ページに、定義も「>= 60」「< 60」の直書きも無い（線は score.ts の定数から引く）
+{
+  const SCREEN_SIDE = [...APP_REVIEW, ...walk('components/review-report'), ...walk('app/dev')]
+  const bad = codeOf(SCREEN_SIDE).filter(([, src]) => /\b(?:SCORE_WEIGHTS|PROCESS_THRESHOLD)\s*[:=](?!=)/.test(src) || />=\s*60\b|<\s*60\b/.test(src)).map(([f]) => f)
+  check(`SCORE_WEIGHTS・PROCESS_THRESHOLD の重複定義と 60 の直書きが app/review・components/review-report・app/dev に無い（実測: ${bad.join(', ') || 'なし'}）`, bad.length === 0)
 }
 {
   const p = stripComments(read('lib/review/patterns.ts'))
@@ -406,6 +418,14 @@ console.log('■ 9. 画面の構成（app/review/page.tsx）')
     })())
     check('/review/backfill への導線は主ボタンの1本だけ（空の状態の文字リンクも無い）', count(page, 'href="/review/backfill"') === 1)
   }
+  // 2026-11-08: 主ボタンの直下に「振り返りのレポート」（PLAN-phase1.md・オーナー承認 2026-11-07）、その下に HabitSummary（D4）。
+  // h2 の数（3つ）はこの page.tsx の中の数で、レポートの h2 は components/review-report/ReviewReport.tsx の中にあるので変わらない。
+  // 中身・動き・色の検査は scripts/check-review-report.ts (10)
+  check('主ボタン → 振り返りのレポート（<ReviewReport）→ <HabitSummary → 節1「あなたが書いたことと、そのあとの株価」の順', (() => {
+    const a = page.indexOf('<BackfillLead />'), b = page.indexOf('<ReviewReport'), c = page.indexOf('<HabitSummary '), d = page.indexOf('あなたが書いたことと、そのあとの株価</h2>')
+    return a > 0 && a < b && b < c && c < d
+  })())
+  check('振り返りのレポートは components/review-report/ から・見本（fixtures）を読まない', page.includes("from '@/components/review-report/ReviewReport'") && !page.includes('fixtures'))
   check('「取引履歴（最新10件）」の節が無い', !page.includes('取引履歴'))
   check('初期資本をファーストビューに出さない（INITIAL_CASH は仮想資金の節の中だけ）', !page.includes('初期資本') && page.indexOf('formatUSD(INITIAL_CASH)') > page.indexOf('いまの仮想資金'))
   check('図は最新3件まで（MAX_FIGURES = 3・i >= MAX_FIGURES は図なし）', page.includes('const MAX_FIGURES = 3') && page.includes("i >= MAX_FIGURES ? 'none'"))

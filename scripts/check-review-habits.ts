@@ -261,6 +261,11 @@ console.log('■ (4) 本人の記録だけ')
   const page = stripComments(read('app/review/page.tsx'))
   check('app/review/page.tsx: <HabitSummary records={records} /> を1か所（records＝buildRecords(portfolio.trades)。新しい取得をしない）',
     (page.match(/<HabitSummary /g) ?? []).length === 1 && page.includes('<HabitSummary records={records} />') && page.includes('const records = buildRecords(portfolio.trades)'))
+  // 2026-11-08: 置き場所は「振り返りのレポート」の下（PLAN-phase1.md D4・オーナー承認 2026-11-07）。
+  // 旧（2026-10-25）は主ボタン「過去の取引を入れる」の直下だった。レポートが主ボタンの直下に入ったので1つ下がる。節1より上は変わらない
+  check('app/review/page.tsx: <HabitSummary は 主ボタン（<BackfillLead />）→ <ReviewReport の下・節1「あなたが書いたことと、そのあとの株価」の上',
+    page.indexOf('<BackfillLead />') > 0 && page.indexOf('<ReviewReport') > page.indexOf('<BackfillLead />') && page.indexOf('<HabitSummary ') > page.indexOf('<ReviewReport') &&
+      page.indexOf('<HabitSummary ') < page.indexOf('あなたが書いたことと、そのあとの株価</h2>'))
 }
 
 console.log('■ (5) 断りが常に出る（4状態）')

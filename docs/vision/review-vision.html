@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>振り返りの理想形</title>
+<style>
+@page { size: 1280px 720px; margin: 0; }
+:root{
+  --canvas:#F7F1E8; --surface:#FFFFFF; --ink:#1C1B1A; --stone:#4A4741; --ash:#838280; --mute:#A8A5A0;
+  --hair:#E1DCD3; --accent:#0F766E; --accent-soft:#E3EFEC;
+  --olive:#5C6F5D; --clay:#6B443D; --gold:#AF751B; --sage:#CED4B8; --gold-pale:#EAD9B0;
+  --serif:"Yu Mincho","YuMincho","Noto Serif JP","Hiragino Mincho ProN",serif;
+  --sans:"Yu Gothic UI","Yu Gothic","YuGothic","Meiryo",sans-serif;
+  --mono:"Consolas","BIZ UDGothic",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--canvas);color:var(--ink);font-family:var(--sans);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:1280px;height:720px;padding:60px 80px 56px;position:relative;overflow:hidden;page-break-after:always;break-after:page;background:var(--canvas)}
+.page:last-child{page-break-after:auto;break-after:auto}
+.foot{position:absolute;left:80px;right:80px;bottom:26px;display:flex;justify-content:space-between;font-size:11px;color:var(--ash);border-top:1px solid var(--hair);padding-top:8px}
+.eyebrow{font-size:13px;color:var(--ash);letter-spacing:.04em;margin-bottom:14px}
+h1{font-family:var(--serif);font-weight:400;font-size:76px;line-height:1.18;letter-spacing:.01em}
+h2{font-family:var(--serif);font-weight:400;font-size:40px;line-height:1.3;margin-bottom:10px}
+h3{font-family:var(--serif);font-weight:600;font-size:20px;line-height:1.4}
+.lead{font-family:var(--serif);font-size:20px;line-height:1.75;color:var(--stone)}
+p,li,td{font-size:15px;line-height:1.75}
+.small{font-size:12.5px;color:var(--ash);line-height:1.6}
+.muted{color:var(--stone)}
+.rule{border-top:1px solid var(--hair)}
+.tag{display:inline-block;font-size:11px;color:var(--clay);border:1px solid var(--clay);border-radius:4px;padding:1px 7px;letter-spacing:.03em}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+mark{background:none;border-bottom:2px solid var(--gold);padding-bottom:1px;color:inherit}
+.dotted{border-bottom:1.5px dotted var(--accent)}
+
+/* 表紙 */
+.cover{display:grid;grid-template-columns:1fr 360px;gap:60px;align-items:end;height:100%}
+.cover .side{border-left:1px solid var(--hair);padding-left:28px;padding-bottom:12px}
+.cover .side p{font-size:14px;color:var(--stone)}
+
+/* 流れ */
+.flow{display:grid;grid-template-columns:repeat(3,1fr);margin-top:44px;position:relative}
+.flow::before{content:"";position:absolute;left:12px;right:calc(33.3% - 12px);top:11px;border-top:1px solid var(--stone)}
+.flow .st{padding-right:44px;position:relative}
+.flow .dot{width:23px;height:23px;border-radius:50%;background:var(--canvas);border:1px solid var(--stone);position:relative;z-index:1;margin-bottom:20px}
+.flow .st.main .dot{background:var(--accent);border-color:var(--accent)}
+.flow .st h3{font-size:28px;font-weight:400;margin-bottom:8px}
+.flow .st .when{font-size:12.5px;color:var(--ash);margin-bottom:8px}
+.gone{margin-top:46px;display:grid;grid-template-columns:200px 1fr;gap:30px;padding-top:22px;border-top:1px solid var(--hair)}
+.gone .k{font-family:var(--serif);font-size:18px;color:var(--ash);text-decoration:line-through;text-decoration-thickness:1px}
+
+/* 粗探し表 */
+table{border-collapse:collapse;width:100%}
+.crit td,.crit th{vertical-align:top;text-align:left;padding:11px 16px 11px 0;border-top:1px solid var(--hair)}
+.crit th{font-weight:400;font-size:12px;color:var(--ash);border-top:none;padding-bottom:6px}
+.crit td{font-size:13.5px;line-height:1.65}
+.crit td.name{font-family:var(--serif);font-size:17px;width:150px;line-height:1.4}
+.crit td.name span{display:block;font-family:var(--sans);font-size:11.5px;color:var(--ash);margin-top:3px}
+.crit td.bad{color:var(--clay)}
+
+/* 二列 */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:56px;margin-top:28px}
+.list li{list-style:none;padding:10px 0;border-top:1px solid var(--hair);display:grid;grid-template-columns:28px 1fr;font-size:14.5px}
+.list li b{font-weight:600}
+.list .n{font-family:var(--serif);color:var(--ash)}
+
+/* 型 */
+.swatches{display:flex;gap:18px;margin-top:14px}
+.sw{width:96px}
+.sw i{display:block;height:56px;border-radius:6px;border:1px solid var(--hair);margin-bottom:6px}
+.sw span{font-size:11.5px;color:var(--stone);display:block;line-height:1.45}
+.typespec{display:grid;grid-template-columns:120px 1fr;row-gap:14px;margin-top:14px;align-items:baseline}
+.typespec .l{font-size:12px;color:var(--ash)}
+
+/* 時間軸 */
+.tl{position:relative;margin-top:60px;display:grid;grid-template-columns:repeat(6,1fr)}
+.tl::before{content:"";position:absolute;left:0;right:0;top:48px;border-top:1px solid var(--stone)}
+.tl .t{padding-right:20px}
+.tl .d{font-family:var(--mono);font-size:12px;color:var(--ash);height:30px}
+.tl .m{width:13px;height:13px;border-radius:50%;background:var(--canvas);border:1px solid var(--stone);margin:11px 0 22px}
+.tl .t:nth-child(n+4) .m{background:var(--accent);border-color:var(--accent)}
+.tl h3{font-size:17px;margin-bottom:6px}
+.tl p{font-size:13px;line-height:1.65;color:var(--stone)}
+.grow{margin-top:40px;display:flex;align-items:flex-end;gap:7px;height:70px}
+.grow i{display:block;width:16px;background:var(--hair);border-radius:2px}
+
+/* スマホ */
+.phones{display:flex;gap:30px;margin-top:6px}
+.ph{width:276px;height:520px;background:var(--surface);border:1px solid var(--hair);border-radius:30px;padding:30px 24px 22px;position:relative;display:flex;flex-direction:column}
+.ph .bar{display:flex;gap:4px;margin-bottom:26px}
+.ph .bar i{flex:1;height:3px;border-radius:2px;background:var(--hair)}
+.ph .bar i.on{background:var(--ink)}
+.ph .k{font-size:11.5px;color:var(--ash);margin-bottom:10px}
+.ph .big{font-family:var(--serif);font-size:25px;line-height:1.45}
+.ph p{font-size:13px;line-height:1.7;color:var(--stone)}
+.ph .src{font-size:10.5px;color:var(--ash);margin-top:6px}
+.ph .next{margin-top:auto;font-size:13px;color:var(--accent);border-top:1px solid var(--hair);padding-top:12px}
+.dots{display:flex;flex-wrap:wrap;gap:7px;margin:16px 0 8px}
+.dots i{width:18px;height:18px;border-radius:50%;display:block}
+.dots .ok{background:var(--olive)} .dots .ng{background:var(--canvas);border:1.5px solid var(--clay);position:relative}
+.dots .ng::after{content:"";position:absolute;left:3px;right:3px;top:7px;border-top:1.5px solid var(--clay);transform:rotate(-45deg)}
+.dots .un{background:var(--canvas);border:1.5px dashed var(--mute)}
+.legend{font-size:11.5px;color:var(--stone);line-height:1.8}
+.quote{font-family:var(--serif);font-size:14px;line-height:1.7;border-left:2px solid var(--gold);padding-left:12px;margin-top:14px}
+.cap{width:250px;padding-top:10px}
+.cap h3{margin-bottom:10px}
+.cap p{font-size:13.5px;color:var(--stone)}
+.cap .rule{margin:14px 0}
+
+/* デスクトップ枠 */
+.desk{background:var(--surface);border:1px solid var(--hair);border-radius:12px;margin-top:8px;overflow:hidden}
+.desk .top{height:30px;border-bottom:1px solid var(--hair);display:flex;align-items:center;gap:6px;padding:0 14px}
+.desk .top i{width:9px;height:9px;border-radius:50%;background:var(--hair)}
+.desk .top span{margin-left:14px;font-size:11px;color:var(--ash)}
+.desk .body{padding:24px 30px}
+.match{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.match .col{padding-right:26px}
+.match .col+.col{padding-left:26px;padding-right:0;border-left:1px solid var(--hair)}
+.match .h{font-size:11.5px;color:var(--ash);margin-bottom:10px}
+.memo{font-family:var(--serif);font-size:15.5px;line-height:1.95}
+.memo sup,.fact sup{font-family:var(--sans);font-size:10px;color:var(--gold);font-weight:700;margin:0 2px}
+.fact{padding:8px 0;border-top:1px solid var(--hair);display:grid;grid-template-columns:22px 1fr 96px;gap:6px;font-size:13px;line-height:1.6}
+.fact:first-of-type{border-top:none}
+.fact .s{font-size:12px;text-align:right}
+.s.ok{color:var(--olive)} .s.ng{color:var(--clay)} .s.un{color:var(--ash)}
+.fact .src{font-size:10.5px;color:var(--ash)}
+.tip{position:absolute;background:var(--ink);color:#fff;font-size:12px;line-height:1.6;padding:9px 12px;border-radius:8px;width:230px}
+.tip b{display:block;font-size:11px;color:#CFE7E2;font-weight:400;margin-bottom:2px}
+
+/* 癖 */
+.habits{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:40px;margin-top:24px}
+.habits h3{font-size:17px;margin-bottom:4px}
+.habits .q{font-size:12.5px;color:var(--ash);margin-bottom:14px}
+.hb{display:grid;grid-template-columns:96px 1fr 44px;align-items:center;gap:8px;margin:9px 0;font-size:12.5px}
+.hb .track{height:12px;background:var(--canvas);border-radius:2px;position:relative}
+.hb .track i{position:absolute;left:0;top:0;bottom:0;background:var(--olive);border-radius:2px}
+.hb .track i.w{background:var(--sage)}
+.hb .v{font-family:var(--mono);font-size:12px;text-align:right;color:var(--stone)}
+.db{display:grid;grid-template-columns:70px 1fr;align-items:center;gap:8px;margin:12px 0;font-size:12px}
+.db .line{position:relative;height:14px}
+.db .line::before{content:"";position:absolute;top:6px;left:var(--a);width:calc(var(--b) - var(--a));border-top:2px solid var(--hair)}
+.db .line i{position:absolute;top:2px;width:10px;height:10px;border-radius:50%}
+.db .line .p{left:var(--a);background:var(--canvas);border:1.5px solid var(--stone)}
+.db .line .r{left:var(--b);background:var(--clay)}
+.then{font-family:var(--serif);font-size:14px;line-height:1.7;padding:10px 0;border-top:1px solid var(--hair)}
+.then .d{font-family:var(--sans);font-size:11px;color:var(--ash);display:block}
+.insight{margin-top:18px;font-family:var(--serif);font-size:15px;line-height:1.7;padding:12px 16px;background:var(--surface);border-left:2px solid var(--accent)}
+
+/* 仕組み */
+.pipe{margin-top:26px;position:relative}
+.pipe .row{display:grid;grid-template-columns:44px 150px 120px 1fr;gap:16px;padding:14px 0;border-top:1px solid var(--hair);align-items:baseline}
+.pipe .row .i{font-family:var(--serif);font-size:24px;color:var(--ash)}
+.pipe .row h3{font-size:19px}
+.pipe .who{font-size:12px;border-radius:4px;padding:2px 8px;justify-self:start}
+.who.ai{color:var(--accent);border:1px solid var(--accent)}
+.who.rule{color:var(--stone);border:1px solid var(--stone)}
+.depth{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:20px;border-top:1px solid var(--stone)}
+.depth div{padding:12px 20px 0 0}
+.depth .l{font-size:11.5px;color:var(--ash)}
+
+.nots li{list-style:none;display:grid;grid-template-columns:330px 1fr;gap:30px;padding:15px 0;border-top:1px solid var(--hair)}
+.nots li b{font-family:var(--serif);font-weight:400;font-size:19px}
+.nots li span{font-size:14px;color:var(--stone)}
+.ask li{list-style:none;padding:14px 0;border-top:1px solid var(--hair);display:grid;grid-template-columns:34px 1fr;font-size:15px}
+.ask .n{font-family:var(--serif);font-size:20px;color:var(--accent)}
+</style>
+</head>
+<body>
+
+<!-- 1 表紙 -->
+<section class="page">
+  <div class="cover">
+    <div>
+      <div class="eyebrow">investsim ・ ビジョン資料 ・ 2026年11月 ・ 設計の前の下書き</div>
+      <h1>書いた理由が、<br>あとで先生になる。</h1>
+      <p class="lead" style="margin-top:28px;max-width:780px">「書く」で残した判断が、たまり、読み解かれ、自分の癖として見えてくる。<br>その理想の姿を、設計や作り方より先に、絵にしたものです。</p>
+    </div>
+    <div class="side">
+      <p><b>この資料の中身</b></p>
+      <p class="small" style="margin-top:8px;line-height:2">1　新しい流れ（3段）<br>2　参考サイトの粗探し<br>3　真似する型<br>4　記録が育つ仕組み<br>5　理想の画面 3つ<br>6　AI の読み方<br>7　やらないこと／決めてほしいこと</p>
+      <p class="small" style="margin-top:18px">画面の例に出てくる文と数字は、すべて見た目を確かめるための<b>見本</b>です。実在の銘柄や実際のデータではありません。</p>
+    </div>
+  </div>
+</section>
+
+<!-- 2 流れ -->
+<section class="page">
+  <div class="eyebrow">1　新しい流れ</div>
+  <h2>段は3つ。最初に「書く」、最後に「振り返る」。</h2>
+  <p class="muted">「学ぶ」の段は消します。1件の判断が、書かれて、比べられて、読み返されるまでの順に並べます。</p>
+  <div class="flow">
+    <div class="st"><div class="dot"></div><div class="when">最初の日</div><h3>書く</h3><p class="muted">理由、前提、降りる条件を、自分の言葉で書く。ここで書いたものが、あとの全部の材料になる。</p></div>
+    <div class="st"><div class="dot"></div><div class="when">数日のうちに</div><h3>くらべる</h3><p class="muted">同じ銘柄を、名人の考え方の型ならどう見るか。自分の文の横に並べて、違いを見る。</p></div>
+    <div class="st main"><div class="dot"></div><div class="when">20営業日ほどあと／たまってから</div><h3>振り返る</h3><p class="muted">書いたことと、その後に起きたことを並べる。件数がたまると、自分の癖が見えてくる。<b style="color:var(--accent)">ここが勝負どころ。</b></p></div>
+  </div>
+  <div class="gone">
+    <div><div class="k">学ぶ</div><div class="small">段としては消す</div></div>
+    <p class="muted">ただし中身（数字の読み方・用語の意味）は捨てません。振り返りの中で、<span class="dotted">点線の付いた言葉</span>を押すと、その場で意味が出る形に移します。必要になった瞬間に学ぶほうが、先にまとめて読むより身に付きます。</p>
+  </div>
+  <div class="foot"><span>investsim ビジョン資料（設計の前の下書き）</span><span>2</span></div>
+</section>
+
+<!-- 3 粗探し -->
+<section class="page">
+  <div class="eyebrow">2　参考サイトの粗探し（1）似た目的の道具</div>
+  <h2 style="font-size:34px">良いところだけ借りて、粗は真似しない。</h2>
+  <table class="crit" style="margin-top:14px">
+    <tr><th>参考</th><th>何をする道具か</th><th>借りたいところ</th><th>粗（真似しないところ）</th></tr>
+    <tr><td class="name">TradeZella・Edgewonk<span>海外の売買日誌</span></td><td>売買を記録して、成績を自動で集計する</td><td>記録が勝手に集計される手応え。Edgewonk の「売買したときの気持ち」を残す欄</td><td class="bad">主役が損益・勝率・難しい比率。同じ形の数字の箱が格子に並ぶ「計器盤」で、玄人向けかギャンブルに見える。「規律」に点数を付ける</td></tr>
+    <tr><td class="name">Oura<span>睡眠を測る指輪のアプリ</span></td><td>体のデータを毎朝読み解いて伝える</td><td>「一言の結論 → 理由 → 詳細」の順。紙のような暖かい色と明朝体の静けさ。データを本人の物語として語る</td><td class="bad">0〜100 の点数で人を採点する。投資でやると「成績表」になり、使えない</td></tr>
+    <tr><td class="name">Spotify のまとめ<span>1年の再生記録（Wrapped）</span></td><td>自分の記録を、短い物語にして見せる</td><td>1画面に発見を1つだけ。自分の記録が「人に見せたくなる」形になる</td><td class="bad">派手な色と動きで、年に1回だけ。投資で派手にすると、煽っているように見える</td></tr>
+    <tr><td class="name">Strava<span>運動の記録</span></td><td>走った記録をためて、伸びを見せる</td><td>比べる相手が「過去の自分」。少しずつ伸びる線</td><td class="bad">他人とのランキングや称号バッジ。投資で他人と比べると成績の競争になる</td></tr>
+    <tr><td class="name">Day One<span>日記アプリ</span></td><td>書いた文をためる</td><td>「1年前の今日」と再会できる。書いた文そのものが主役</td><td class="bad">読み解きがほとんど無い。たまるだけで、気づきが生まれない</td></tr>
+  </table>
+  <p class="small" style="margin-top:10px">公開されている機能の情報と、一般的な使われ方からの評価です。各サイトの実際の画面を、今回ひとつずつ開いて確かめてはいません。</p>
+  <div class="foot"><span>investsim ビジョン資料（設計の前の下書き）</span><span>3</span></div>
+</section>
+
+<!-- 4 AIっぽさ -->
+<section class="page">
+  <div class="eyebrow">2　参考サイトの粗探し（2）「AI っぽさ」の正体</div>
+  <h2>AI が作ったように見えるのは、<br>決まった型の繰り返しのせい。</h2>
+  <div class="two">
+    <div>
+      <h3 style="margin-bottom:8px">よく見る粗（今の investsim にも一部ある）</h3>
+      <ul class="list">
+        <li><span class="n">1</span><span><b>同じ角丸の箱の格子。</b>数字の箱が3つ、4つと横に並ぶ</span></li>
+        <li><span class="n">2</span><span><b>紫や青のグラデーション、光る縁。</b>どの AI 製品とも同じ色</span></li>
+        <li><span class="n">3</span><span><b>全部が真ん中揃え。</b>英字の小見出しを字間を広げて置く</span></li>
+        <li><span class="n">4</span><span><b>絵文字やアイコン付きの見出しの列。</b>中身より飾りが先に目に入る</span></li>
+        <li><span class="n">5</span><span><b>「AI が分析しました」の魔法のような言い方。</b>何を読んで何を言ったのかが見えない</span></li>
+        <li><span class="n">6</span><span><b>数字だけが大きい。</b>その数字が何を意味するかの文が無い</span></li>
+      </ul>
+    </div>
+    <div>
+      <h3 style="margin-bottom:8px">代わりにすること</h3>
+      <ul class="list">
+        <li><span class="n">1</span><span>箱を並べず、<b>雑誌のように組む。</b>区切りは細い線と余白だけ</span></li>
+        <li><span class="n">2</span><span>色は<b>紙の色と墨の色</b>が基本。目立たせる色は青緑の1色だけ</span></li>
+        <li><span class="n">3</span><span>文章は<b>左揃え</b>。見出しは日本語の明朝体</span></li>
+        <li><span class="n">4</span><span>飾りの記号は使わず、<b>言葉で書く</b></span></li>
+        <li><span class="n">5</span><span>AI の文には必ず<b>「あなたが書いた元の文」と「資料の場所」</b>を添える</span></li>
+        <li><span class="n">6</span><span>数字の横には必ず<b>1文の意味</b>を付ける</span></li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>investsim ビジョン資料（設計の前の下書き）</span><span>4</span></div>
+</section>
+
+<!-- 5 型 -->
+<section class="page">
+  <div class="eyebrow">3　真似する型</div>
+  <h2 style="font-size:34px">型は「Oura の紙」＋「雑誌の組み方」＋「1画面に発見1つ」。</h2>
+  <p class="muted" style="max-width:900px">見た目の土台は Oura の分析書（VoltAgent が各社のデザインを分析してまとめた awesome-design-md の oura/DESIGN.md。手元に入っているもの）から借ります。ただし目立たせる色は Oura の青ではなく、investsim の青緑を使います。<b>この資料自体が、その型で組んであります。</b></p>
+  <div class="two" style="grid-template-columns:1.1fr 1fr;margin-top:30px">
+    <div>
+      <h3>色</h3>
+      <div class="swatches">
+        <div class="sw"><i style="background:var(--canvas)"></i><span>紙の地<br><span class="num">#F7F1E8</span></span></div>
+        <div class="sw"><i style="background:var(--ink)"></i><span>墨（文字）<br><span class="num">#1C1B1A</span></span></div>
+        <div class="sw"><i style="background:var(--hair)"></i><span>細い線<br><span class="num">#E1DCD3</span></span></div>
+        <div class="sw"><i style="background:var(--accent)"></i><span>青緑（1色だけ）<br><span class="num">#0F766E</span></span></div>
+      </div>
+      <div class="swatches" style="margin-top:14px">
+        <div class="sw"><i style="background:var(--olive)"></i><span>確かめられた<br><span class="num">#5C6F5D</span></span></div>
+        <div class="sw"><i style="background:var(--clay)"></i><span>崩れた<br><span class="num">#6B443D</span></span></div>
+        <div class="sw"><i style="background:var(--gold)"></i><span>あなたの文の印<br><span class="num">#AF751B</span></span></div>
+        <div class="sw"><i style="background:var(--surface)"></i><span>画面の白<br><span class="num">#FFFFFF</span></span></div>
+      </div>
+      <p class="small" style="margin-top:10px">状態の色は土の色にして、赤と緑の点滅には見せません。色だけに頼らず、必ず言葉も添えます。</p>
+    </div>
+    <div>
+      <h3>文字</h3>
+      <div class="typespec">
+        <span class="l">見出し・あなたの文</span><span style="font-family:var(--serif);font-size:26px">明朝体　書いた理由</span>
+        <span class="l">説明・操作</span><span style="font-size:17px">ゴシック体　崩れた前提は3つ</span>
+        <span class="l">数字</span><span class="num" style="font-size:20px">20 営業日　6 / 11</span>
+      </div>
+      <h3 style="margin-top:28px">並べ方</h3>
+      <p class="muted" style="font-size:14px">一言の結論を大きく → その理由を2〜3行 → 押すと元の文と出典。詳しさは段階で出し、最初から全部は見せません。</p>
+    </div>
+  </div>
+  <div class="foot"><span>investsim ビジョン資料（設計の前の下書き）</span><span>5</span></div>
+</section>
+
+<!-- 6 育つ -->
+<section class="page">
+  <div class="eyebrow">4　記録が育つ仕組み</div>
+  <h2>1件の記録が、時間とともに育つ。</h2>
+  <p class="muted">価値は件数と時間で増えていきます。だから最初の1件から、「たまっていく感じ」を目に見せます。</p>
+  <div class="tl">
+    <div class="t"><div class="d">0日目</div><div class="m"></div><h3>書く</h3><p>理由、前提を3つ、降りる条件、持つつもりの期間</p></div>
+    <div class="t"><div class="d">数日のうち</div><div class="m"></div><h3>くらべる</h3><p>名人の考え方の型での見方が、自分の文の横に付く</p></div>
+    <div class="t"><div class="d">決算の日</div><div class="m"></div><h3>前提の答え合わせ</h3><p>会社が出した数字と、書いた前提を突き合わせる</p></div>
+    <div class="t"><div class="d">20営業日</div><div class="m"></div><h3>振り返る</h3><p>書いたことと起きたことを、1件ずつ並べて読む</p></div>
+    <div class="t"><div class="d">10件</div><div class="m"></div><h3>癖が見えはじめる</h3><p>どの種類の理由が確かめられやすいか、が出てくる</p></div>
+    <div class="t"><div class="d">30件</div><div class="m"></div><h3>自分の型ができる</h3><p>最初の頃の文と今の文を並べると、書き方の伸びが見える</p></div>
+  </div>
+  <div style="display:flex;gap:60px;align-items:flex-end;margin-top:10px">
+    <div class="grow">
+      <i style="height:8px"></i><i style="height:12px"></i><i style="height:15px"></i><i style="height:20px"></i><i style="height:22px"></i><i style="height:27px"></i><i style="height:31px;background:var(--sage)"></i><i style="height:36px;background:var(--sage)"></i><i style="height:42px;background:var(--olive)"></i><i style="height:47px;background:var(--olive)"></i><i style="height:55px;background:var(--olive)"></i><i style="height:62px;background:var(--accent)"></i><i style="height:70px;background:var(--accent)"></i>
+    </div>
+    <p class="small" style="max-width:520px">図は考え方の絵です（見本）。棒は「たまった記録」、色が濃くなるほど、読み解ける量が増えることを表します。</p>
+  </div>
+  <div class="foot"><span>investsim ビジョン資料（設計の前の下書き）</span><span>6</span></div>
+</section>
+
+<!-- 7 月の便り -->
+<section class="page">
+  <div class="eyebrow">5　理想の画面（1）月の便り　<span class="tag">画面の例・見本の文</span></div>
+  <div style="display:flex;gap:34px;margin-top:10px">
+    <div class="cap">
+      <h3 style="font-size:28px;font-weight:400">ひと月に一度、<br>自分の判断を<br>読む手紙。</h3>
+      <div class="rule"></div>
+      <p>スマホで1画面に発見を1つ。指で送って3枚で読み終わる長さ。</p>
+      <p style="margin-top:10px">点数は付けません。「良い判断／悪い判断」とも言いません。何が確かめられて、何が崩れたかを言うだけです。</p>
+      <p style="margin-top:10px">最後は答えではなく、<b>次に書くときの問い</b>で終わります。</p>
+    </div>
+    <div class="phones">
+      <div class="ph">
+        <div class="bar"><i class="on"></i><i></i><i></i></div>
+        <div class="k">10月の便り</div>
+        <div class="big">10月、あなたは<br><span class="num">5</span>件の判断を<br>書きました。</div>
+        <p style="margin-top:18px">そのうち<b>4件</b>で、いちばん最初の理由に「決算の数字」を挙げています。</p>
+        <p style="margin-top:10px">9月は「ニュース」が最初でした。</p>
+        <div class="next">次へ　→</div>
+      </div>
+      <div class="ph">
+        <div class="bar"><i class="on"></i><i class="on"></i><i></i></div>
+        <div class="k">前提の答え合わせ</div>
+        <div class="big" style="font-size:22px">書いた前提<br><span class="num">11</span>個のうち</div>
+        <div class="dots"><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ng"></i><i class="ng"></i><i class="ng"></i><i class="un"></i><i class="un"></i></div>
+        <div class="legend">塗り ＝ 確かめられた <span class="num">6</span>　斜線 ＝ 崩れた <span class="num">3</span><br>点線 ＝ まだ分からない <span class="num">2</span></div>
+        <div class="quote">「値上げしても、客の数は減らない」</div>
+        <p style="margin-top:6px">——決算では、客の数は前の年より減っていました。</p>
+        <div class="src">出典：会社の決算資料 3ページ（見本）</div>
+        <div class="next">次へ　→</div>
+      </div>
+      <div class="ph">
+        <div class="bar"><i class="on"></i><i class="on"></i><i class="on"></i></div>
+        <div class="k">今月の気づき</div>
+        <div class="big" style="font-size:22px">崩れた3つは、<br>すべて「会社の外」の話でした。</div>
+        <p style="margin-top:14px">為替と景気についての前提です。会社の中の話（売上・商品）は、6つのうち5つが確かめられています。</p>
+        <div style="margin-top:16px;padding:12px 14px;background:var(--accent-soft);border-radius:10px">
+          <div class="k" style="color:var(--accent);margin-bottom:4px">次に書くときの問い</div>
+          <p style="color:var(--ink);font-family:var(--serif);font-size:14px">会社の外の前提は、何を見れば確かめられますか？</p>
+        </div>
+        <div class="next">「書く」を開く　→</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>investsim ビジョン資料（設計の前の下書き）</span><span>7</span></div>
+</section>
+
+<!-- 8 1件の答え合わせ -->
+<section class="page">
+  <div class="eyebrow">5　理想の画面（2）1件の答え合わせ　<span class="tag">画面の例・見本の文</span></div>
+  <h2 style="font-size:32px">あなたの文に線を引き、その横に、起きたことを置く。</h2>
+  <div class="desk">
+    <div class="top"><i></i><i></i><i></i><span>振り返る　／　銘柄A（見本）　9月12日に書いた判断</span></div>
+    <div class="body" style="position:relative">
+      <div class="match">
+        <div class="col">
+          <div class="h">あなたが書いたこと（9月12日）</div>
+          <p class="memo">来期も値上げが続き、<sup>①</sup><mark>客の数は減らない</mark>と思う。<sup>②</sup><mark>新しい工場が春に動き出せば</mark>、<span class="dotted">営業利益</span>は伸びる。<sup>③</sup><mark>円安が続く</mark>なら、海外の売上も増える。</p><div class="tip" style="position:static;margin-top:8px;width:auto;max-width:380px"><b>営業利益（点線の言葉を押すと出る、その場の解説）</b>本業で稼いだ利益。売上から、原価と販売・管理にかかった費用を引いたもの。</div>
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--hair)">
+            <div class="h" style="margin-bottom:4px">降りる条件</div>
+            <p class="memo" style="font-size:14.5px">営業利益が2期続けて減ったら売る。</p>
+            <p class="small" style="margin-top:2px">いまの状態：まだ当てはまっていません（1期減ったところ）</p>
+          </div>
+        </div>
+        <div class="col">
+          <div class="h">その後に起きたこと</div>
+          <div class="fact"><sup>①</sup><span>客の数は前の年より減りました。値上げの分で売上は増えています。<span class="src" style="display:block">決算資料 3ページ（見本）</span></span><span class="s ng">崩れた</span></div>
+          <div class="fact"><sup>②</sup><span>工場は予定どおり4月に動き出したと発表されています。<span class="src" style="display:block">会社の発表 4月2日（見本）</span></span><span class="s ok">確かめられた</span></div>
+          <div class="fact"><sup>③</sup><span>次の決算で分かります。発表は1月上旬の予定です。<span class="src" style="display:block">決算の予定日（見本）</span></span><span class="s un">まだ分からない</span></div>
+          <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--stone)">
+            <div class="h" style="margin-bottom:4px">名人の型でくらべると</div>
+            <p style="font-size:13px;color:var(--stone)">「客の数」を理由にした点は同じ。違いは、型のほうが<b>値上げの続く期間</b>を先に問うている点です。</p>
+          </div>
+        </div>
+      </div>
+      
+    </div>
+  </div>
+  <p class="small" style="margin-top:10px">株価と損益は、この画面のいちばん下に小さく置きます。「当たったか」より先に「筋が通っていたか」を読むためです。</p>
+  <div class="foot"><span>investsim ビジョン資料（設計の前の下書き）</span><span>8</span></div>
+</section>
+
+<!-- 9 癖 -->
+<section class="page">
+  <div class="eyebrow">5　理想の画面（3）あなたの型（記録が30件たまったら）　<span class="tag">画面の例・見本の数字</span></div>
+  <h2 style="font-size:32px">成績ではなく、自分の考え方の型が見えてくる。</h2>
+  <div class="habits">
+    <div>
+      <h3>どの理由が、確かめられやすいか</h3>
+      <div class="q">理由の種類ごとに、前提が確かめられた数（見本）</div>
+      <div class="hb"><span>決算の数字</span><span class="track"><i style="width:75%"></i></span><span class="v">9/12</span></div>
+      <div class="hb"><span>商品・お店</span><span class="track"><i style="width:63%"></i></span><span class="v">5/8</span></div>
+      <div class="hb"><span>会社の外の話</span><span class="track"><i class="w" style="width:33%"></i></span><span class="v">2/6</span></div>
+      <div class="hb"><span>チャートの形</span><span class="track"><i class="w" style="width:25%"></i></span><span class="v">1/4</span></div>
+      <div class="hb"><span>人の意見</span><span class="track"><i class="w" style="width:29%"></i></span><span class="v">2/7</span></div>
+      <div class="insight">「人の意見」を理由にした前提は、7つのうち2つしか確かめられていません。</div>
+    </div>
+    <div>
+      <h3>決めた期間と、実際に持った期間</h3>
+      <div class="q">白丸＝書いたときの予定　塗り＝実際（見本）</div>
+      <div class="db"><span>8月の判断</span><span class="line" style="--a:20%;--b:58%"><i class="p"></i><i class="r"></i></span></div>
+      <div class="db"><span>9月の判断</span><span class="line" style="--a:30%;--b:72%"><i class="p"></i><i class="r"></i></span></div>
+      <div class="db"><span>9月の判断</span><span class="line" style="--a:25%;--b:50%"><i class="p"></i><i class="r"></i></span></div>
+      <div class="db"><span>10月の判断</span><span class="line" style="--a:35%;--b:45%"><i class="p"></i><i class="r"></i></span></div>
+      <div class="db"><span>10月の判断</span><span class="line" style="--a:30%;--b:34%"><i class="p"></i><i class="r"></i></span></div>
+      <div class="insight">降りる条件に当たってから、実際に売るまで平均 <span class="num">9</span> 日かかっています。最近は短くなっています。</div>
+    </div>
+    <div>
+      <h3>書き方の伸び</h3>
+      <div class="q">同じ「理由」の欄の、最初の頃と今（見本）</div>
+      <div class="then"><span class="d">1件目</span>なんとなく、これから上がりそう。</div>
+      <div class="then"><span class="d">12件目</span>新しい商品が売れているとニュースで見た。</div>
+      <div class="then"><span class="d">30件目</span>来期の営業利益が会社の計画どおりなら、利益に対する株価の倍率は今より下がる。計画を下回ったら、前提を見直す。</div>
+      <div class="insight">理由に「数字」と「見直す条件」が入るようになりました。</div>
+    </div>
+  </div>
+  <div class="foot"><span>investsim ビジョン資料（設計の前の下書き）</span><span>9</span></div>
+</section>
+
+<!-- 10 AIの読み方 -->
+<section class="page">
+  <div class="eyebrow">6　AI の読み方</div>
+  <h2>AI は「読む係」。数字は「規則」が数える。</h2>
+  <p class="muted" style="max-width:980px">10月の測定（フェーズA）で、AI は文を読むのは得意でも、数字を読み違えることがあると分かりました。だから役割を分けます。詳しく、しかも分かりやすくするための分け方です。</p>
+  <div class="pipe">
+    <div class="row"><span class="i">1</span><h3>抜き出す</h3><span class="who ai">AI</span><span class="muted" style="font-size:14px">あなたの文から、理由・前提・降りる条件を取り出し、「決算の数字」「会社の外の話」などの種類に分ける</span></div>
+    <div class="row"><span class="i">2</span><h3>突き合わせる</h3><span class="who rule">規則（計算）</span><span class="muted" style="font-size:14px">決算の数字・株価・日付は、公開されている実データから計算する。AI には計算させない</span></div>
+    <div class="row"><span class="i">3</span><h3>出典を付ける</h3><span class="who rule">規則</span><span class="muted" style="font-size:14px">AI のすべての文に、「あなたが書いた元の文」と「資料の場所」を必ず付ける。付けられない文は出さない</span></div>
+    <div class="row"><span class="i">4</span><h3>言い切らない</h3><span class="who ai">AI</span><span class="muted" style="font-size:14px">「良い判断」「悪い判断」と評価しない。起きたことを言い、次に書くときの問いで終える</span></div>
+  </div>
+  <div class="depth">
+    <div><div class="l">詳しさ　1段目（最初に見える）</div><p style="font-family:var(--serif);font-size:16px">一言の結論</p></div>
+    <div><div class="l">2段目（押すと開く）</div><p style="font-family:var(--serif);font-size:16px">その理由を2〜3行</p></div>
+    <div><div class="l">3段目（さらに押すと）</div><p style="font-family:var(--serif);font-size:16px">元の文、資料、計算の過程</p></div>
+  </div>
+  <div class="foot"><span>investsim ビジョン資料（設計の前の下書き）</span><span>10</span></div>
+</section>
+
+<!-- 11 やらない -->
+<section class="page">
+  <div class="eyebrow">7　やらないこと</div>
+  <h2>魅力的に見せても、煽りには見せない。</h2>
+  <ul class="nots" style="margin-top:22px">
+    <li><b>損益や勝率を、大きな見出しにしない</b><span>主役は「判断の筋」。損益は最後に小さく。大きな「+30万円」は情報商材に見える</span></li>
+    <li><b>点数・ランク・バッジを付けない</b><span>判断を採点すると成績表になり、AI が人の判断を評価する形になる</span></li>
+    <li><b>「買い」「売り時」を言わない</b><span>投資の助言になる。AI は問いで終わり、答えは出さない</span></li>
+    <li><b>紙吹雪や、数字が回る演出を使わない</b><span>ゲームやギャンブルに見える。動きは入るときの1回だけ</span></li>
+    <li><b>他人とのランキングを作らない</b><span>比べる相手は「過去の自分」と「名人の型」だけ</span></li>
+  </ul>
+  <div class="foot"><span>investsim ビジョン資料（設計の前の下書き）</span><span>11</span></div>
+</section>
+
+<!-- 12 決めてほしいこと -->
+<section class="page">
+  <div class="eyebrow">7　決めてほしいこと</div>
+  <h2>設計に入る前に、決めたいこと。</h2>
+  <ul class="ask" style="margin-top:22px;max-width:1000px">
+    <li><span class="n">1</span><span><b>この見た目の方向でよいか。</b>紙の色、明朝体、細い線、目立たせる色は青緑1色。</span></li>
+    <li><span class="n">2</span><span><b>「学ぶ」を消して、中身を「その場の解説」に移すことでよいか。</b>会社の約束ごと（COMPANY.md 原則12：学ぶ→くらべる→書く→振り返り）を書き換えることになります。</span></li>
+    <li><span class="n">3</span><span><b>理想の画面3つのうち、どれから作るか。</b>おすすめは（2）「1件の答え合わせ」。記録が1件しかなくても価値が出て、（1）月の便りと（3）あなたの型は、その積み重ねで作れるからです。</span></li>
+    <li><span class="n">4</span><span><b>名人の型との「くらべる」を、振り返りの中にも入れるか。</b>入れると段の数は3つのまま、振り返りが厚くなります。</span></li>
+  </ul>
+  <p class="small" style="margin-top:20px">決まったら、設計係（architect）が作り方の計画を出し、あなたの承認を受けてから作り始めます。</p>
+  <div class="foot"><span>investsim ビジョン資料（設計の前の下書き）</span><span>12</span></div>
+</section>
+
+</body>
+</html>

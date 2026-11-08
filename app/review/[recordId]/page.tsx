@@ -22,7 +22,7 @@ import type { PrimarySourceResult } from '@/lib/review/primary-sources/types'
  * 「1件のふりかえり」（S3a・2026-09-30・DECISIONS 2026-09-30 3本目）。
  * 一覧（/review）の1件を、買いの `Trade.id`（uuid）で開く。**AI を使わず、Supabase のマイグレーションも無し**（費用ゼロ）。
  *
- * 上から: ヘッダー（記録 #N・銘柄・買った日 → 売った日・保有日数・バッジ「このサイトは良し悪しを判定しません」）
+ * 上から: ヘッダー（記録 #N・銘柄・買った日 → 売った日・保有日数・札「このサイトは、銘柄や売買の良し悪しを判定しません。…」）
  *   → あなたが書いたこと（見立て／注目／降りる条件・原文のまま）→ 売るときに書いたこと
  *   → ロジックの検証（PremiseChain）→ 言ったこと vs やったこと（PlanVsActualBars＋PriceSincePanel）
  *   → 起きたことの頻度（base-rates・各項目に対象期間／本数／出所／取得時点）
@@ -48,8 +48,12 @@ import type { PrimarySourceResult } from '@/lib/review/primary-sources/types'
 const DAY_MS = 86_400_000
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NOT_WRITTEN = '書かれていません'
-const BADGE = 'このサイトは良し悪しを判定しません'
-const FOOTER = 'このサイトは、あなたの判断の良し悪しを判定しません。出しているのは、あなたが書いたことと、実際に起きたことの記録だけです。'
+// 札の文言（2026-11-07 PLAN-phase1.md D6・オーナー承認）。/review の上部に「振り返りのレポート」の判断プロセス点を出すことにしたので、
+// 「良し悪しを判定しない」の範囲を「銘柄や売買」に限り、点が何に付くか（書いた材料と過程）を同じ札で言う。旧「このサイトは良し悪しを判定しません」
+const BADGE = 'このサイトは、銘柄や売買の良し悪しを判定しません。点を付けるのは、書いた材料と過程だけです。'
+// フッターの1文目も札と同じ D6 の文言にそろえる（2026-11-08 reviewer W2・MC 決定・オーナー承認済みの D6）。旧「このサイトは、あなたの判断の良し悪しを判定しません。」
+// （「判断の良し悪しを判定しない」と言いながら /review で判断プロセス点を出すのは食い違うため）。2文目はそのまま
+const FOOTER = 'このサイトは、銘柄や売買の良し悪しを判定しません。点を付けるのは、書いた材料と過程だけです。出しているのは、あなたが書いたことと、実際に起きたことの記録だけです。'
 const NO_PLANNED = '予定していた期間は、書かれた文からは読み取れません。'
 const DISTRIBUTION_NOTE = '過去の分布であり、将来を予測するものではありません'
 
@@ -340,7 +344,7 @@ export default function ReviewRecordPage({ params }: { params: Promise<{ recordI
               <p className="text-small text-muted">{record.name}</p>
             </div>
             {/* 判定バッジ（常時）。「まだ」を書かない＝いつか判定する約束にしない */}
-            <span className="shrink-0 rounded-full border border-border bg-surface px-3 py-1 text-caption text-ink">{BADGE}</span>
+            <span className="max-w-full sm:max-w-[22rem] rounded-card border border-border bg-surface px-3 py-1 text-caption text-ink">{BADGE}</span>
           </div>
           <p className="text-small text-ink-2 tabular-nums">
             買った日 {formatDate(record.entryAt)} → {soldLine}

@@ -311,8 +311,12 @@ console.log('■ 5. ページ（app/review/[recordId]/page.tsx）')
   check('uuid の形でなければ notFound()（use(params) の直後）', page.includes('UUID_RE.test(recordId)) notFound()') && page.indexOf('use(params)') < page.indexOf('UUID_RE.test(recordId)) notFound()'))
   check('自分の記録に無い id も notFound()', page.includes('if (record === null) notFound()'))
   check('注釈: app/review/backfill（固定の区切り）が動的な区切りより優先される', raw.includes('app/review/backfill') && raw.includes('優先'))
-  check(`バッジ「このサイトは良し悪しを判定しません」を常時（BADGE 定数・「まだ」を書かない）`, page.includes("'このサイトは良し悪しを判定しません'") && page.includes('{BADGE}') && !page.includes('判定：まだ'))
-  check('フッターの固定文', page.includes("'このサイトは、あなたの判断の良し悪しを判定しません。出しているのは、あなたが書いたことと、実際に起きたことの記録だけです。'") && page.includes('{FOOTER}'))
+  // 2026-11-07 札の文言を D6 に変えた（PLAN-phase1.md・オーナー承認）。/review の上部に判断プロセス点を出すため、判定しない範囲を「銘柄や売買」と言い、
+  // 点が付くのは書いた材料と過程だけだと同じ札で言う。旧「このサイトは良し悪しを判定しません」
+  check(`札「このサイトは、銘柄や売買の良し悪しを判定しません。点を付けるのは、書いた材料と過程だけです。」を常時（BADGE 定数・「まだ」を書かない）`, page.includes("'このサイトは、銘柄や売買の良し悪しを判定しません。点を付けるのは、書いた材料と過程だけです。'") && page.includes('{BADGE}') && !page.includes('判定：まだ') && !page.includes("'このサイトは良し悪しを判定しません'"))
+  // 2026-11-08 フッターの1文目を札と同じ D6 の文言にした（reviewer W2・MC 決定・オーナー承認済み）。判断プロセス点を出す画面と食い違わないように。
+  // 旧「このサイトは、あなたの判断の良し悪しを判定しません。…」は残っていないことも見る
+  check('フッターの固定文（1文目は D6 の札と同じ）', page.includes("'このサイトは、銘柄や売買の良し悪しを判定しません。点を付けるのは、書いた材料と過程だけです。出しているのは、あなたが書いたことと、実際に起きたことの記録だけです。'") && page.includes('{FOOTER}') && !page.includes('あなたの判断の良し悪しを判定しません'))
   check('期間が読めたときだけ「あなたが書いた期間は◯◯です。◯◯後にこの記録をもう一度開くと、そのときまでの株価が並びます。」・読めなければ「予定していた期間は、書かれた文からは読み取れません。」', page.includes('後にこの記録をもう一度開くと、そのときまでの株価が並びます。') && page.includes("'予定していた期間は、書かれた文からは読み取れません。'") && !page.includes('3年後'))
   check('「書かれていません」（未記入でも壊れない）', page.includes("'書かれていません'"))
   check('固定文言「過去の分布であり、将来を予測するものではありません」（--muted・12px＝text-caption）', page.includes("'過去の分布であり、将来を予測するものではありません'") && page.includes('<p className="text-caption text-muted">{DISTRIBUTION_NOTE}</p>'))
@@ -360,7 +364,7 @@ console.log('■ 7. 導線・sitemap・DESIGN.md・SKILL.md')
   check('app/sitemap.ts に /review/ の個別ページが無い（ログインが要る面は載せない）', !/\/review\/[^'"]/.test(sitemap) && sitemap.includes("'/review'"))
   check('scripts/check-review.ts に導線の検査がある', read('scripts/check-review.ts').includes('この1件をくわしく読み返す →'))
   const design = read('DESIGN.md')
-  check('DESIGN.md §6-15 に「1件のふりかえり」の節（判定バッジ・状態を色で表さない・基準率の出所併記）', design.includes('1件のふりかえり') && design.includes('このサイトは良し悪しを判定しません') && design.includes('状態を色で表さない') && design.includes('対象期間') && design.includes('取得時点'))
+  check('DESIGN.md §6-15 に「1件のふりかえり」の節（判定バッジ・状態を色で表さない・基準率の出所併記）', design.includes('1件のふりかえり') && design.includes('このサイトは、銘柄や売買の良し悪しを判定しません。点を付けるのは、書いた材料と過程だけです。') /* 2026-11-07 D6 */ && design.includes('状態を色で表さない') && design.includes('対象期間') && design.includes('取得時点'))
   const skill = read('.claude/skills/investsim-conventions/SKILL.md')
   check('SKILL.md のページ表に /review/[recordId]', skill.includes('/review/[recordId]'))
   check('禁止ファイルに触れていない（judgement.ts・PriceSincePanel.tsx・exit-rule.ts・reason.ts・features.ts・next.config.ts・sitemap.ts が存在し、S2b の目印を保つ）',
