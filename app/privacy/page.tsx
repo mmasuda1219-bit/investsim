@@ -6,6 +6,8 @@ import { PRIVACY_REVISED_AT, PRIVACY_ESTABLISHED_AT, legalDateLine } from '@/lib
  *
  *  - 本文の正は legal-compliance の文案（2026-10-25）。**一字も変えない**（見出し番号・太字・箇条書きも文案どおり）。
  *    変えたのは運営者の欄だけ（オーナー決定 2026-10-25「InvestSim 運営」）。ほかの【 】は穴のまま本文に出す。
+ *    2026-11-10 オーナー回答で2つの穴を埋めた: 9章の IP の保存期間「記録した日から30日で消します。」
+ *    （裏付けは lib/ai-usage/limit.ts の pruneOldUsage）と、11章「組織と人の面」の【要オーナー確認】の削除（前の文は残す）。
  *  - サーバーコンポーネント・静的。cookies・headers・session・auth を読まない（誰が開いても同じ中身）。
  *  - robots を書かない（検索に載ってよい）。app/sitemap.ts に載せる。
  *  - 文字は 12px 以上・--muted より薄くしない・<details> で畳まない・半透明の面（--surface）に載せない（DESIGN.md §5-2・R11）。
@@ -269,7 +271,7 @@ export default function PrivacyPage() {
           <strong>アカウントと記録</strong>: アカウントがある間、保存します。アカウントを消すと、記録もすべて消えます。
         </li>
         <li>
-          <strong>AIレポートの回数の記録（IP アドレス）</strong>: 【要決定：例「記録した日から30日で消します」。builder が自動で消す仕組みを入れるまでは「期限を設けていません」と書く】
+          <strong>AIレポートの回数の記録（IP アドレス）</strong>: 記録した日から30日で消します。
         </li>
         <li>
           <strong>ログイン・配信の記録</strong>: 委託先（Supabase・Vercel）が定める期間、保存されます。
@@ -310,7 +312,7 @@ export default function PrivacyPage() {
           <strong>取扱いの決まり</strong>: 集める・使う・保存する・消すの各段階で、扱い方と責任者を決めています。責任者は運営者です。
         </li>
         <li>
-          <strong>組織と人の面</strong>: 個人情報を扱うのは運営者だけです。【要オーナー確認：協力者がいる場合は書き換える】
+          <strong>組織と人の面</strong>: 個人情報を扱うのは運営者だけです。
         </li>
         <li>
           <strong>物の面</strong>: 管理に使う端末は、運営者以外が使えないように管理しています。【要オーナー確認】

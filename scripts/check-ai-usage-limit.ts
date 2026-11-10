@@ -6,6 +6,10 @@
 // - 日付が変わると枠がリセットされる
 // - limitFromEnv が不正値を既定値（安全側）へ倒す
 // - clientIp が x-forwarded-for の先頭を取り、無ければ 'unknown' に寄せる
+// - 記録した日から30日たった行を、数えるたびに消す（/privacy 9章・2026-11-10）。29日目の行は残す
+// - 掃除が失敗しても判定は通る（AIレポートを止めない）
+// - 掃除は成否を問わず10分は再試行しない・同時の呼び出しは1回の掃除を共有する
+// - 未来の day が渡っても、今日の行は消さない（基準日は req.day と今日の早いほう）
 //
 // ネットワーク・Supabase不要。SUPABASE_SERVICE_ROLE_KEY を明示的に外して、
 // ファイルstore経路（ローカル開発と同じ経路）を検証する。
@@ -16,7 +20,10 @@
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
-import { consumeAiQuota, limitFromEnv, clientIp, nyDate } from '../lib/ai-usage/limit'
+import {
+  consumeAiQuota, limitFromEnv, clientIp, nyDate, retentionCutoff, RETENTION_DAYS,
+  pruneOldUsage, PRUNE_RETRY_MS, __resetPruneStateForTest,
+} from '../lib/ai-usage/limit'
 
 // hasServiceRole() も storePath() も «呼び出し時» に読むので、import後に環境を整えてよい。
 delete process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -137,6 +144,163 @@ async function main() {
     check('前後の空白を落とす', clientIp(req({ 'x-forwarded-for': '  9.9.9.9  ' })) === '9.9.9.9')
     check('x-real-ip にフォールバック', clientIp(req({ 'x-real-ip': '4.4.4.4' })) === '4.4.4.4')
     check('どちらも無ければ unknown', clientIp(req({})) === 'unknown')
+  }
+
+  console.log('retentionCutoff — 30日前の日付（この日以前の行を消す）')
+  {
+    check('RETENTION_DAYS が 30（/privacy 9章の「30日」と同じ）', RETENTION_DAYS === 30, `actual=${RETENTION_DAYS}`)
+    check('2026-10-31 → 2026-10-01', retentionCutoff('2026-10-31') === '2026-10-01', `actual=${retentionCutoff('2026-10-31')}`)
+    check('月をまたぐ: 2026-03-01 → 2026-01-30', retentionCutoff('2026-03-01') === '2026-01-30', `actual=${retentionCutoff('2026-03-01')}`)
+    check('うるう年: 2024-03-30 → 2024-02-29', retentionCutoff('2024-03-30') === '2024-02-29', `actual=${retentionCutoff('2024-03-30')}`)
+  }
+
+  console.log('consumeAiQuota — 記録した日から30日たった行を消し、29日目の行は残す')
+  {
+    const storeFile = path.join(tmp, 'data', 'ai-usage-counters.json')
+    const readKeys = () => Object.keys(JSON.parse(fs.readFileSync(storeFile, 'utf8')) as Record<string, number>)
+    const has = (day: string, bucket: string) => readKeys().includes(`${day}\u0000${bucket}`)
+
+    await consumeAiQuota({ day: '2026-10-01', globalBucket: 'p:global', globalLimit: 9, scopedBucket: 'report:ip:1.1.1.1', scopedLimit: 9 })
+    await consumeAiQuota({ day: '2026-10-02', globalBucket: 'p:global', globalLimit: 9, scopedBucket: 'report:ip:2.2.2.2', scopedLimit: 9 })
+    check('前提: 2026-10-01 と 2026-10-02 の行がある', has('2026-10-01', 'report:ip:1.1.1.1') && has('2026-10-02', 'report:ip:2.2.2.2'))
+
+    // 直前の呼び出しで «10分は再試行しない» が効いているので、記憶を消してから30日後を呼ぶ。
+    __resetPruneStateForTest()
+    const r = await consumeAiQuota({ day: '2026-10-31', globalBucket: 'p:global', globalLimit: 9, scopedBucket: 'report:ip:3.3.3.3', scopedLimit: 9 })
+    check('30日後の呼び出しは通常どおり通る', r.allowed === true && r.globalCount === 1, `allowed=${r.allowed} g=${r.globalCount}`)
+    check('30日たった 2026-10-01 の IP の行が消えている', !has('2026-10-01', 'report:ip:1.1.1.1'))
+    check('30日たった 2026-10-01 の全体の行も消えている', !has('2026-10-01', 'p:global'))
+    check('29日目の 2026-10-02 の行は残っている', has('2026-10-02', 'report:ip:2.2.2.2') && has('2026-10-02', 'p:global'))
+    check('今日の行は残っている', has('2026-10-31', 'report:ip:3.3.3.3'))
+    check('もっと古い行（2026-09-01 の検査ぶん）も残っていない', !readKeys().some(k => k.split('\u0000')[0] <= '2026-10-01'))
+  }
+
+  console.log('consumeAiQuota — 掃除が失敗しても判定は止まらない')
+  {
+    // 日付として読めない day は retentionCutoff が投げる（＝掃除の失敗）。判定はそのまま返ること。
+    const origError = console.error
+    let logged = ''
+    console.error = (...a: unknown[]) => { logged += a.map(String).join(' ') }
+    let r: Awaited<ReturnType<typeof consumeAiQuota>> | null = null
+    let threw = false
+    __resetPruneStateForTest()
+    try {
+      r = await consumeAiQuota({ day: 'not-a-day', globalBucket: 'f:global', globalLimit: 3, scopedBucket: 'f:scoped', scopedLimit: 3 })
+    } catch {
+      threw = true
+    } finally {
+      console.error = origError
+    }
+    check('例外を外へ投げない', threw === false)
+    check('判定は通る（allowed=true）', r?.allowed === true, `allowed=${r?.allowed}`)
+    check('掃除の失敗はログに残す', logged.includes('prune old rows failed'), logged.slice(0, 120))
+  }
+
+  console.log('pruneOldUsage — 失敗しても10分は再試行しない（Supabase が落ち続けても待たせない）')
+  {
+    __resetPruneStateForTest()
+    let t = 1_000_000
+    const now = () => t
+    let calls = 0
+    const failing = async () => { calls++; throw new Error('supabase down') }
+    const origError = console.error
+    let logged = ''
+    console.error = (...a: unknown[]) => { logged += a.map(String).join(' ') }
+    let threw = false
+    try {
+      await pruneOldUsage('2026-10-31', { deleter: failing, now })
+      check('失敗する消し役は1回呼ばれる', calls === 1, `calls=${calls}`)
+      t += 60_000
+      await pruneOldUsage('2026-10-31', { deleter: failing, now })
+      t += PRUNE_RETRY_MS - 60_000 - 1
+      await pruneOldUsage('2026-10-31', { deleter: failing, now })
+      check('10分の窓の中では二度と呼ばれない', calls === 1, `calls=${calls}`)
+      t += 1
+      await pruneOldUsage('2026-10-31', { deleter: failing, now })
+      check('10分たてば1回だけ試し直す', calls === 2, `calls=${calls}`)
+    } catch {
+      threw = true
+    } finally {
+      console.error = origError
+    }
+    check('失敗しても例外を外へ投げない', threw === false)
+    check('失敗はログに残す', logged.includes('supabase down'), logged.slice(0, 120))
+  }
+
+  console.log('pruneOldUsage — 成功した日は二度と行かず、成功のあとも10分は試さない')
+  {
+    __resetPruneStateForTest()
+    let t = 5_000_000
+    const now = () => t
+    let calls = 0
+    const ok = async () => { calls++ }
+    await pruneOldUsage('2026-10-31', { deleter: ok, now })
+    t += PRUNE_RETRY_MS * 3
+    await pruneOldUsage('2026-10-31', { deleter: ok, now })
+    check('成功した日は窓が過ぎても呼ばれない', calls === 1, `calls=${calls}`)
+    // 最後に試したのは t − 3窓 なので、翌日はすぐ試す。そのあと窓の中の別の日は試さない。
+    await pruneOldUsage('2026-11-01', { deleter: ok, now })
+    check('翌日は試す', calls === 2, `calls=${calls}`)
+    t += 1000
+    await pruneOldUsage('2026-11-02', { deleter: ok, now })
+    check('成功のあとも10分は別の日でも試さない', calls === 2, `calls=${calls}`)
+  }
+
+  console.log('pruneOldUsage — 同時に来た呼び出しは1回の掃除を共有する')
+  {
+    __resetPruneStateForTest()
+    let calls = 0
+    let release: () => void = () => {}
+    const gate = new Promise<void>(res => { release = res })
+    const slow = async () => { calls++; await gate }
+    const ps = [
+      pruneOldUsage('2026-10-31', { deleter: slow }),
+      pruneOldUsage('2026-10-31', { deleter: slow }),
+      pruneOldUsage('2026-11-01', { deleter: slow }),
+    ]
+    check('同時の呼び出しは同じ Promise を受け取る', ps[0] === ps[1] && ps[1] === ps[2])
+    release()
+    await Promise.all(ps)
+    check('消し役（DELETE）は1回しか呼ばれない', calls === 1, `calls=${calls}`)
+    // 走り終えたら共有は解ける（窓の中なので試さないが、同じ Promise を握りっぱなしにしない）
+    const after = pruneOldUsage('2026-11-03', { deleter: slow })
+    check('走り終えたあとは別の Promise になる', after !== ps[0])
+    await after
+    check('窓の中なので終わったあとも呼ばれない', calls === 1, `calls=${calls}`)
+  }
+
+  console.log('pruneOldUsage — 基準日は req.day と今日の早いほう（未来の day で今日の行を消さない）')
+  {
+    const today = nyDate()
+    __resetPruneStateForTest()
+    let got = ''
+    await pruneOldUsage('2999-12-31', { deleter: c => { got = c } })
+    check('未来の day でも基準日は今日の30日前', got === retentionCutoff(today), `got=${got} expected=${retentionCutoff(today)}`)
+    check('基準日は今日より前', got !== '' && got < today, `got=${got} today=${today}`)
+
+    __resetPruneStateForTest()
+    got = ''
+    await pruneOldUsage('2026-10-31', { deleter: c => { got = c } })
+    check('過去の day なら基準日は req.day の30日前', got === '2026-10-01', `got=${got}`)
+
+    // ファイルstoreで実際に: 今日の行を書いたあと、未来の day で数えても今日の行が残る
+    const storeFile = path.join(tmp, 'data', 'ai-usage-counters.json')
+    const has = (day: string, bucket: string) =>
+      Object.keys(JSON.parse(fs.readFileSync(storeFile, 'utf8')) as Record<string, number>).includes(`${day}\u0000${bucket}`)
+    __resetPruneStateForTest()
+    await consumeAiQuota({ day: today, globalBucket: 'fut:global', globalLimit: 9, scopedBucket: 'report:ip:7.7.7.7', scopedLimit: 9 })
+    __resetPruneStateForTest()
+    const fut = await consumeAiQuota({ day: '2999-12-31', globalBucket: 'fut:global', globalLimit: 9, scopedBucket: 'report:ip:8.8.8.8', scopedLimit: 9 })
+    check('未来の day の呼び出しも判定は通常どおり', fut.allowed === true && fut.globalCount === 1, `allowed=${fut.allowed} g=${fut.globalCount}`)
+    check('未来の day で数えても今日の行は残っている', has(today, 'report:ip:7.7.7.7') && has(today, 'fut:global'))
+  }
+
+  console.log('Supabase 経路 — day の索引で古い行を消している（静的）')
+  {
+    const src = fs.readFileSync(path.join(originalCwd, 'lib', 'ai-usage', 'limit.ts'), 'utf8')
+    check("from('ai_usage_counters').delete().lte('day', cutoff) で消す",
+      /\.from\('ai_usage_counters'\)\s*\.delete\(\)\s*\.lte\('day', cutoff\)/.test(src))
+    check('打ち切り（abortSignal）を付けている', /\.abortSignal\(ctrl\.signal\)/.test(src))
   }
 }
 
