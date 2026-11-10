@@ -9,13 +9,14 @@ import { PremiseChain } from '@/components/review/PremiseChain'
 import { PlanVsActualBars } from '@/components/review/PlanVsActualBars'
 import { PrimarySources } from '@/components/review/PrimarySources'
 import { SimilarScenes, similarScenesForRecord } from '@/components/review-report/SimilarScenes'
+import { EarningsScenes, earningsEventsUrl, earningsScenesForRecord, readEarningsEvents, secFetchedAtOf, type EarningsEventsBody } from '@/components/review-report/EarningsScenes'
 import { findRecord, openShares, type ReviewRecord } from '@/lib/review/record'
 import { computeBaseRates, type BaseRate } from '@/lib/review/base-rates'
 import { parsePlannedHold } from '@/lib/review/planned-hold'
 import { isNoRule, parseExitLevel } from '@/lib/review/exit-rule'
 import { parseReason } from '@/lib/trade/reason'
 import { fetchPortfolio } from '@/lib/portfolio'
-import { SHOW_AI_WATCH, SHOW_SIMILAR_SCENES } from '@/lib/features'
+import { SHOW_AI_WATCH, SHOW_EARNINGS_SCENES, SHOW_SIMILAR_SCENES } from '@/lib/features'
 import type { HistoricalBar } from '@/types'
 import type { PrimarySourceResult } from '@/lib/review/primary-sources/types'
 
@@ -28,6 +29,8 @@ import type { PrimarySourceResult } from '@/lib/review/primary-sources/types'
  *   → ロジックの検証（PremiseChain）→ 言ったこと vs やったこと（PlanVsActualBars＋PriceSincePanel）
  *   → 起きたことの頻度（base-rates・各項目に対象期間／本数／出所／取得時点）
  *   → 過去の似た場面では（Phase 1b-1・SimilarScenes。売り終えた記録・SHOW_SIMILAR_SCENES・回数が最小以上のときだけ。日足は上の figure.bars をそのまま使い、新しい通信をしない）
+ *   → 過去の決算発表の届出では（Phase 1b-2・EarningsScenes。売り終えた米国株の記録・SHOW_SIMILAR_SCENES && SHOW_EARNINGS_SCENES のときだけ
+ *     /api/stocks/{symbol}/sec-events?before=買った日 を1本足す（スイッチ off なら呼ばない）。日足は上の figure.bars。取得に失敗・null なら何も書かずに出さない）
  *   → あなたが書いていないことの、出どころ（S3c・PrimarySources・一次情報の一覧。status が ok のときだけ節を出す）
  *   → 数字（最下部）→ フッター
  * §7 は S3a では節ごと出さない（S3b）。
@@ -58,6 +61,8 @@ const BADGE = 'このサイトは、銘柄や売買の良し悪しを判定し�
 const FOOTER = 'このサイトは、銘柄や売買の良し悪しを判定しません。点を付けるのは、書いた材料と過程だけです。出しているのは、あなたが書いたことと、実際に起きたことの記録だけです。'
 const NO_PLANNED = '予定していた期間は、書かれた文からは読み取れません。'
 const DISTRIBUTION_NOTE = '過去の分布であり、将来を予測するものではありません'
+// 決算発表の届出の節（Phase 1b-2）の門。1b-1 の門（弁護士確認 E21）を飛び越えて出ないよう、2つのスイッチの両方が on のときだけ
+const SHOW_EARNINGS = SHOW_SIMILAR_SCENES && SHOW_EARNINGS_SCENES
 
 function formatDate(ms: number): string {
   const d = new Date(ms)
@@ -215,6 +220,8 @@ export default function ReviewRecordPage({ params }: { params: Promise<{ recordI
   // 一次情報の一覧（S3c）。null = まだ無い／出さない。GET → 'unresolved' なら POST を 1 回だけ（二重押しを防ぐ）
   const [sources, setSources] = useState<PrimarySourceResult | null>(null)
   const posted = useRef<{ id: string; promise: Promise<SourcesRead> } | null>(null)
+  // 決算発表の届出（Phase 1b-2）。取った URL と一緒に持つ（別の記録の答えを使わない）
+  const [sec, setSec] = useState<{ url: string; body: EarningsEventsBody } | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -261,6 +268,19 @@ export default function ReviewRecordPage({ params }: { params: Promise<{ recordI
       .catch(() => { /* 出さない */ })
     return () => { alive = false }
   }, [recordKey, recordId])
+
+  // 決算発表の届出（Phase 1b-2）。スイッチ off・保有中・一部売り・米国株でない記録では URL が null で、SEC の取得口を呼ばない。
+  // 失敗（502 など）・空（SEC の表に無い）は何も書かずに節を出さない。他の節は影響を受けない
+  const secUrl = record ? earningsEventsUrl({ show: SHOW_EARNINGS, record }) : null
+  useEffect(() => {
+    if (!secUrl) return
+    let alive = true
+    fetch(secUrl)
+      .then(readEarningsEvents)
+      .then(body => { if (alive && body) setSec({ url: secUrl, body }) })
+      .catch(() => { /* 出さない */ })
+    return () => { alive = false }
+  }, [secUrl])
 
   if (signedIn === false) {
     return (
@@ -324,6 +344,9 @@ export default function ReviewRecordPage({ params }: { params: Promise<{ recordI
   // 過去の似た場面（Phase 1b-1）: 既に取った figure.bars を渡すだけ。売り終えた記録・スイッチ on・回数が足りるときだけ（それ以外は null＝節ごと出さない）
   // 予定の期間は similarScenesForRecord の中でレポートと同じ読み方（plannedHoldOf(entryFields(...))）で読む。上の plannedHold（PlanVsActualBars 用）は渡さない
   const similar = similarScenesForRecord({ show: SHOW_SIMILAR_SCENES, record, bars })
+  // 決算発表の届出（Phase 1b-2）: 同じ figure.bars と、上で取った届出の一覧。null なら節ごと出さない
+  const secBody = sec && sec.url === secUrl ? sec.body : null
+  const earnings = earningsScenesForRecord({ show: SHOW_EARNINGS, record, bars, sec: secBody })
   const baseRates = bars ? computeBaseRates({ symbol: record.symbol, bars, entryAt: record.entryAt, exitAt, exitLevel, entryPrice: record.entryPrice }) : []
 
   const soldLine =
@@ -470,6 +493,9 @@ export default function ReviewRecordPage({ params }: { params: Promise<{ recordI
 
       {/* ── 過去の似た場面では（Phase 1b-1・同じ日足から数える。null なら節ごと出さない＝「あと◯回」と書かない） ── */}
       {similar && <SimilarScenes scenes={similar} fetchedAt={quotedAt} />}
+
+      {/* ── 過去の決算発表の届出では（Phase 1b-2・SEC 8-K の区分 2.02。null なら節ごと出さない） ── */}
+      {earnings && <EarningsScenes scenes={earnings} barsFetchedAt={quotedAt} secFetchedAt={secFetchedAtOf(secBody)} />}
 
       {/* ── あなたが書いていないことの、出どころ（S3c・status が ok のときだけ節が出る） ── */}
       <PrimarySources result={sources} />

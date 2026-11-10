@@ -2,7 +2,9 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ReviewReport, recentRecordsOf, reportItemsOf } from '@/components/review-report/ReviewReport'
 import { SimilarScenes, similarScenesForRecord } from '@/components/review-report/SimilarScenes'
+import { EarningsScenes, earningsBodyOf, earningsScenesForRecord, secFetchedAtOf } from '@/components/review-report/EarningsScenes'
 import { aggregateReport } from '@/lib/review/report/aggregate'
+import { daysAfter } from '@/lib/review/report/similar'
 import type { ReviewRecord } from '@/lib/review/record'
 import type { HistoricalBar } from '@/types'
 
@@ -31,6 +33,14 @@ import type { HistoricalBar } from '@/types'
  *  - 区画の外枠の data-dev-similar に見分け用の文字列を1つだけ直書きしている（2026-11-09 reviewer W1）。この分岐は本番の束から
  *    消えるので、ビルド後の .next に残っていれば分岐が消えていない＝区画が本番に入った印。scripts/check-review-report.ts (11) が
  *    .map 以外で 0 件を見る（このファイル自身のソースが .map の sourcesContent に入るため .map は除く＝review-report-seed と同じ扱い）
+ *
+ * 2026-11-10 Phase 1b-2: さらに下に「過去の業績の発表の届出では」（<EarningsScenes>）の確認の区画を足した（earningsView）。
+ *  - 8-K は**実物の SEC EDGAR**を、このサーバーの中で lib/review/scenes/sec-events-fetch.ts の getSecEarningsEvents から取る
+ *    （取得口 /api/stocks/[symbol]/sec-events と同じ関数・同じ控え primary_source_cache）。日足は similarView と同じ getHistory（5y・モックなし）。
+ *    架空の 8-K・日足は使わない（原則9）。SEC_CONTACT_EMAIL が無い・取れないときは「取得できませんでした」と書いて止まる
+ *  - 出すかどうかはページと同じ earningsScenesForRecord（show は true 固定＝本番のスイッチには触れない）
+ *  - 区画の外枠の data-dev-earnings に見分け用の文字列を1つだけ直書き（similarView とは別の文字列。scripts/check-review-report.ts (11) が
+ *    両方を1回ずつ・本番の束に .map 以外で 0 件を見る）
  */
 export const metadata: Metadata = {
   title: '振り返りのレポート（開発用）',
@@ -43,6 +53,7 @@ export default async function DevReviewReportPage() {
     <div className="pt-1 pb-4 md:pb-5 space-y-6">
       {await seedView()}
       {await similarView()}
+      {await earningsView()}
     </div>
   )
 }
@@ -157,6 +168,102 @@ async function similarView(): Promise<React.ReactNode> {
             </div>
           )
         })}
+      </section>
+    )
+  }
+
+  return view
+}
+
+/** 決算の場面を確かめる架空の売買（銘柄は実在・8-K と日足は実データ）。day は UTC の 'YYYY-MM-DD' */
+interface EarningsCase {
+  symbol: string
+  entry: string
+  sell: string
+  shares: number
+  note: string
+}
+
+/**
+ * 「過去の業績の発表の届出では」の確認の区画（Phase 1b-2）。本番の束では分岐ごと消える（similarView と同じ形）。
+ * AAPL の業績の発表（2026-04-30 の引け後に受付 → 反応日 2026-05-01）の前後で k を変えて確かめる。日本株は SEC に無いので取りに行かない。
+ * 2026-11-10: 寄り前に発表する会社の当日買い（KO は 2026-10-27 の 06:58 ET ごろに 2.02 を受付＝実測。その日の 15:00Z に買った記録）を足した。
+ * 引き金は日付でなく時刻で比べる（オーナー決定 2026-11-10）ので k=0 になる。受付時刻はこのファイルに書かず、SEC の実データから読む
+ */
+async function earningsView(): Promise<React.ReactNode> {
+  let view: React.ReactNode = null
+  if (process.env.NODE_ENV !== 'production') {
+    const { getHistory } = await import('@/lib/market')
+    const { getSecEarningsEvents } = await import('@/lib/review/scenes/sec-events-fetch')
+    const contactEmail = process.env.SEC_CONTACT_EMAIL || undefined
+    const cases: EarningsCase[] = [
+      { symbol: 'AAPL', entry: '2026-05-01', sell: '2026-06-01', shares: 10, note: '反応日に買った（k=0・節が出る）' },
+      { symbol: 'AAPL', entry: '2026-05-08', sell: '2026-06-08', shares: 10, note: '反応日から5営業日後（k=5・節が出る）' },
+      { symbol: 'AAPL', entry: '2026-05-11', sell: '2026-06-11', shares: 10, note: '反応日から6営業日後（k=6・節を出さない）' },
+      { symbol: 'KO', entry: '2026-10-27', sell: '2026-11-09', shares: 10, note: '寄り前に発表する会社の当日買い（受付は 06:58 ET ごろ・15:00Z に買った＝k=0）' },
+      { symbol: '7203.T', entry: '2026-05-11', sell: '2026-06-11', shares: 100, note: '日本株（SEC に無いので取りに行かない・節を出さない）' },
+    ]
+    const bars = new Map<string, Awaited<ReturnType<typeof getHistory>> | null>()
+    const barsAt = new Map<string, number | null>()
+    for (const c of cases) {
+      if (bars.has(c.symbol)) continue
+      try {
+        bars.set(c.symbol, await getHistory(c.symbol, '5y', { allowMock: false }))
+        barsAt.set(c.symbol, Date.now())
+      } catch {
+        bars.set(c.symbol, null)
+        barsAt.set(c.symbol, null)
+      }
+    }
+    const dayMs = (day: string, hour: number) => Date.parse(`${day}T00:00:00Z`) + hour * 3_600_000
+    const rows: React.ReactNode[] = []
+    for (const [i, c] of cases.entries()) {
+      const record: ReviewRecord = {
+        id: `dev-earnings-${i + 1}`,
+        symbol: c.symbol,
+        name: '確かめるための架空の記録',
+        source: 'practice',
+        entryAt: dayMs(c.entry, 15),
+        entryPrice: 1,
+        shares: c.shares,
+        entryReason: '【見立て】確かめるための架空の記録です。',
+        sells: [{ id: `dev-earnings-${i + 1}-s1`, exitAt: dayMs(c.sell, 15), exitPrice: 1, shares: c.shares, exitReason: null }],
+        seq: i + 1,
+      }
+      // 取得口と同じ関数・画面（earningsEventsUrl）と同じ before＝買った日の翌日（買った時刻より後の届出は純関数が時刻で捨てる）。
+      // 直列に1本ずつ（同じ会社の一覧は控えから読む）
+      const got = await getSecEarningsEvents(c.symbol, daysAfter(c.entry, 1), { contactEmail })
+      const sec = got.status === 'ok' ? earningsBodyOf(got) : null
+      const b = bars.get(c.symbol) ?? null
+      const scenes = earningsScenesForRecord({ show: true, record, bars: b, sec })
+      const why =
+        got.status === 'failed'
+          ? `8-K を取得できませんでした（${contactEmail ? '通信または応答の形' : 'SEC_CONTACT_EMAIL が未設定'}）。`
+          : got.status === 'empty'
+            ? '米国株でない・SEC の表に無いので、取りに行きません（節を出しません）。'
+            : b === null
+              ? '日足を取得できなかったので、確かめられません。'
+              : 'この記録では節を出しません（earningsScenesForRecord が null）。'
+      rows.push(
+        <div key={record.id} className="space-y-2">
+          <p className="text-small text-muted tabular-nums">
+            {c.symbol}・買った日 {c.entry}・売った日 {c.sell}（{c.shares}株）／{c.note}
+          </p>
+          {scenes ? (
+            <EarningsScenes scenes={scenes} barsFetchedAt={barsAt.get(c.symbol) ?? null} secFetchedAt={secFetchedAtOf(sec)} idSuffix={String(i + 1)} />
+          ) : (
+            <p className="text-small text-ink-2">{why}</p>
+          )}
+        </div>,
+      )
+    }
+    view = (
+      <section className="max-w-[760px] mx-auto space-y-6" data-dev-earnings="DEV-EARNINGS-DO-NOT-SHIP">
+        <p className="max-w-[42rem] rounded-card border border-border bg-surface px-4 py-3 text-small text-ink">
+          開発用の確認: 「過去の業績の発表の届出では」（/review/[recordId] の売り終えた米国株の記録・本番は lib/features.ts の SHOW_SIMILAR_SCENES と SHOW_EARNINGS_SCENES が false で出ません）。
+          下の記録（銘柄・買った日・売った日）は確かめるための架空の売買です。8-K は SEC EDGAR の実データ（取得口と同じ関数・同じ控え）、日足は実在の銘柄の実データ（5年・モックなし）です。
+        </p>
+        {rows}
       </section>
     )
   }

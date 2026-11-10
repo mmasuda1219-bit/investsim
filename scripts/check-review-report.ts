@@ -26,7 +26,9 @@
 //      課金の語が無い・呼び名の断りと材料別の断りと『外れるとしたら』の文が描いた結果に出る（今日の株価を入れないことは (4)）
 //  (11) 出荷の門: 本番ビルド（.next/BUILD_ID）があるときだけ、.next 配下（node_modules・cache・dev を除く）に SEED-FIXTURE-DO-NOT-SHIP と「開発用の見本」が0件、見本のファイル名 review-report-seed がソースマップ（.map）以外で0件（qa Q6）。
 //       2026-11-09 reviewer W1: 開発用ページの似た場面の区画の見分け用の文字列 DEV-SIMILAR-DO-NOT-SHIP も .map 以外で0件（その文字列が区画の中に1回だけあることは常に見る）。
-//      無ければ「skipped」と出して通す
+//       2026-11-10 Phase 1b-2: 決算発表の届出の区画（earningsView）の DEV-EARNINGS-DO-NOT-SHIP も同じ扱い。
+//      無ければ「SKIP」と出して通す。2026-11-10 reviewer W1: BUILD_ID が本番に入りうるソース（app/dev/review-report/page.tsx・components/review-report/**・
+//      lib/review/report/**・app/review/**・見本）の最終更新より古いときも「SKIP（ビルドが古い）」（古い束を見て PASS にしない）。SKIP の件数は最後の集計に出す
 //
 // 実ネットワーク不要。合成の記録はこの検査の中と見本だけ（製品コードに入れない）。
 
@@ -47,6 +49,14 @@ import type { HistoricalBar } from '../types'
 
 let passed = 0
 let failed = 0
+/** 見られなかった検査（FAIL にはしないが、最後の集計に件数を出す。2026-11-10 reviewer W1） */
+let skipped = 0
+const skippedNames: string[] = []
+function skip(name: string) {
+  skipped++
+  skippedNames.push(name)
+  console.log(`  SKIP ${name}`)
+}
 function check(name: string, ok: boolean, detail = '') {
   if (ok) {
     passed++
@@ -61,6 +71,8 @@ const ROOT = process.cwd()
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
 /** 開発用ページの「過去の似た場面では」の区画（similarView）に直書きした見分け用の文字列（(11) が本番の束で探す） */
 const DEV_SIMILAR_DO_NOT_SHIP = 'DEV-SIMILAR-DO-NOT-SHIP'
+/** 開発用ページの「過去の決算発表の届出では」の区画（earningsView・1b-2）に直書きした見分け用の文字列（(11) が本番の束で探す） */
+const DEV_EARNINGS_DO_NOT_SHIP = 'DEV-EARNINGS-DO-NOT-SHIP'
 const exists = (rel: string) => fs.existsSync(path.join(ROOT, rel))
 /** 注釈を落とす。文字列の中の // は残す（check-review.ts と同じ） */
 function stripComments(src: string): string {
@@ -561,7 +573,8 @@ console.log('■ (9) scripts/check-review.ts (1) の除外は lib/review/report/
   check('check-review.ts (1): 除外はこの1フォルダだけ（他の lib/review・app/review は対象のまま）', (block.match(/startsWith\('lib\/review\//g) ?? []).length === 1 && block.includes('APP_REVIEW'))
   check('check-review.ts (1): lib/review/report/score.ts の存在を見る', block.includes("exists('lib/review/report/score.ts')"))
   // 2026-11-09: Phase 1b-1 の similar.ts（過去の似た場面・PLAN-phase1b.md）を足して6つ
-  check('lib/review/report に6つのファイル（types・score・outcome・aggregate・text・similar）', ['types', 'score', 'outcome', 'aggregate', 'text', 'similar'].every(n => exists(`lib/review/report/${n}.ts`)) && REPORT_LIB.length === 6)
+  // 2026-11-10: Phase 1b-2 の sec-events.ts（決算発表の届出・純関数。取得は lib/review/scenes/ に置き、ここには fetch を入れない）を足して7つ
+  check('lib/review/report に7つのファイル（types・score・outcome・aggregate・text・similar・sec-events）', ['types', 'score', 'outcome', 'aggregate', 'text', 'similar', 'sec-events'].every(n => exists(`lib/review/report/${n}.ts`)) && REPORT_LIB.length === 7)
 }
 
 console.log('■ (10) 画面（components/review-report/**・app/review/page.tsx・app/dev/review-report/page.tsx）')
@@ -813,11 +826,33 @@ console.log('■ (11) 出荷の門: 本番ビルドに見本が無い')
   const branch = sv.indexOf("if (process.env.NODE_ENV !== 'production') {")
   check(`(11) の前提: ${DEV_SIMILAR_DO_NOT_SHIP} が開発用ページの similarView の NODE_ENV の分岐の中に1回だけある`,
     (dev.match(new RegExp(DEV_SIMILAR_DO_NOT_SHIP, 'g')) ?? []).length === 1 && branch >= 0 && sv.indexOf(DEV_SIMILAR_DO_NOT_SHIP) > branch)
+  // 1b-2: 決算発表の届出の区画（earningsView）も同じ形。similarView の文字列を使い回さない（使い回すと上の「1回だけ」が崩れる）
+  const ev = dev.slice(dev.indexOf('async function earningsView'))
+  const evBranch = ev.indexOf("if (process.env.NODE_ENV !== 'production') {")
+  check(`(11) の前提: ${DEV_EARNINGS_DO_NOT_SHIP} が開発用ページの earningsView の NODE_ENV の分岐の中に1回だけある`,
+    dev.indexOf('async function earningsView') > 0 && (dev.match(new RegExp(DEV_EARNINGS_DO_NOT_SHIP, 'g')) ?? []).length === 1 && evBranch >= 0 && ev.indexOf(DEV_EARNINGS_DO_NOT_SHIP) > evBranch)
 }
 {
   const NEXT = path.join(ROOT, '.next')
-  if (!fs.existsSync(path.join(NEXT, 'BUILD_ID'))) {
-    console.log('  skipped: .next がありません（本番ビルドの .next/BUILD_ID が無い。next build のあとに実行すると見ます）')
+  // 2026-11-10 reviewer W1: 古いビルドを見て PASS にしない（空振り）。本番に入りうるソースの最終更新より BUILD_ID が古ければ SKIP。
+  // FAIL にしないのは、ビルドしないで回す日常の検査を壊さないため。.next が無いときと同じく SKIP の件数を最後の集計に出す
+  const FRESH_SOURCES = [
+    'app/dev/review-report/page.tsx',
+    ...walk('components/review-report'),
+    ...walk('lib/review/report'),
+    ...walk('app/review'),
+    'scripts/fixtures/review-report-seed.ts',
+  ].filter(exists)
+  check(`(11) の前提: 鮮度を見るソースが見つかる（${FRESH_SOURCES.length} ファイル）`, FRESH_SOURCES.length >= 10 && FRESH_SOURCES.includes('app/dev/review-report/page.tsx'))
+  const newest = FRESH_SOURCES.reduce<{ rel: string; ms: number }>((m, rel) => {
+    const ms = fs.statSync(path.join(ROOT, rel)).mtimeMs
+    return ms > m.ms ? { rel, ms } : m
+  }, { rel: '', ms: 0 })
+  const buildMs = fs.existsSync(path.join(NEXT, 'BUILD_ID')) ? fs.statSync(path.join(NEXT, 'BUILD_ID')).mtimeMs : null
+  if (buildMs === null) {
+    skip('(11) .next がありません（本番ビルドの .next/BUILD_ID が無い。next build のあとに実行すると見ます）')
+  } else if (buildMs < newest.ms) {
+    skip(`(11) ビルドが古い。next build の後に再実行（.next/BUILD_ID ${new Date(buildMs).toISOString()} ＜ ${newest.rel} ${new Date(newest.ms).toISOString()}・対象 ${FRESH_SOURCES.length} ファイル）`)
   } else {
     const SKIP = new Set(['node_modules', 'cache', 'dev'])
     // 2026-11-08 reviewer S5: 取得元ラベル「開発用の見本」も探す（見本の名前・ラベルが漏れたときにも掛かる）
@@ -828,7 +863,7 @@ console.log('■ (11) 出荷の門: 本番ビルドに見本が無い')
     // SEED-FIXTURE-DO-NOT-SHIP と「開発用の見本」は開発用ページのソースに直書きしていない（(10) が見ている）ので、.map も含めて 0 件のまま見る。
     // 2026-11-09 reviewer W1: 開発用ページの「過去の似た場面では」の区画（similarView・NODE_ENV の分岐の中）に直書きした
     // 見分け用の文字列も探す。開発用ページのソースに直書きしているので、review-report-seed と同じく .map は除く。
-    const fileNeedles = [Buffer.from('review-report-seed'), Buffer.from(DEV_SIMILAR_DO_NOT_SHIP)]
+    const fileNeedles = [Buffer.from('review-report-seed'), Buffer.from(DEV_SIMILAR_DO_NOT_SHIP), Buffer.from(DEV_EARNINGS_DO_NOT_SHIP)]
     const hits: string[] = []
     let scanned = 0
     const scan = (dir: string) => {
@@ -846,9 +881,10 @@ console.log('■ (11) 出荷の門: 本番ビルドに見本が無い')
       }
     }
     scan(NEXT)
-    check(`.next 配下（node_modules・cache・dev を除く ${scanned} ファイル）に SEED-FIXTURE-DO-NOT-SHIP・「開発用の見本」が0件・review-report-seed と ${DEV_SIMILAR_DO_NOT_SHIP} が .map 以外で0件`, scanned > 0 && hits.length === 0, hits.slice(0, 10).join(', '))
+    check(`.next 配下（node_modules・cache・dev を除く ${scanned} ファイル）に SEED-FIXTURE-DO-NOT-SHIP・「開発用の見本」が0件・review-report-seed と ${DEV_SIMILAR_DO_NOT_SHIP} と ${DEV_EARNINGS_DO_NOT_SHIP} が .map 以外で0件`, scanned > 0 && hits.length === 0, hits.slice(0, 10).join(', '))
   }
 }
 
-console.log(`\n${passed} passed, ${failed} failed`)
+console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`)
+if (skipped > 0) console.log(`  !! SKIP ${skipped} 件（FAIL ではないが見ていない）: ${skippedNames.join(' / ')}`)
 if (failed > 0) process.exit(1)

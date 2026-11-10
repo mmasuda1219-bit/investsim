@@ -10,7 +10,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "check:review-similar": "npx tsx scripts/check-review-similar.ts"
+    "check:review-similar": "npx tsx scripts/check-review-similar.ts",
+    "check:review-sec-events": "npx tsx scripts/check-review-sec-events.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",

@@ -60,3 +60,12 @@ export const LAB_SIGN_COLOR: boolean = true
  *  継承する不変条件（SHOW_AI_WATCH と同じ）: 公開か全面非表示かの二択。この定数と組み合わせる条件に session / user / cookies / headers / auth を入れない。
  *  型を boolean と明示する理由は SHOW_INVESTOR_MODELS と同じ。 */
 export const SHOW_SIMILAR_SCENES: boolean = false
+
+/** /review/[recordId] の「過去の業績の発表の届出では」（Phase 1b-2・2026-11-10・SEC 8-K の区分 2.02・docs/review-redesign/PLAN-phase1b.md）を出すか。
+ *  ページは **SHOW_SIMILAR_SCENES && SHOW_EARNINGS_SCENES** のときだけ出す（1b-1 の門＝弁護士確認 E21 を飛び越えて出ない）。
+ *  1b-1 と別にした理由: (1) 最小回数 MIN_EARNINGS_SCENES（lib/review/report/sec-events.ts）は 10 に決まった（オーナー決定 2026-11-10・qa の実測の後）が、
+ *  on にする前に 1b-2 だけの条件がある（legal-compliance 2026-11-10: /privacy 3章②の追記の公開・取得口の回数制限。DECISIONS 2026-11-09 の 1b-2）
+ *  (2) 出荷の条件に「SEC_CONTACT_EMAIL が本番にあること」が加わる (3) 外の取得先（SEC EDGAR）への通信をこの1つで止められる。
+ *  false の間はページが SEC の取得口（/api/stocks/[symbol]/sec-events）を呼ばない（components/review-report/EarningsScenes.tsx の earningsEventsUrl）。
+ *  継承する不変条件（SHOW_AI_WATCH と同じ）: 公開か全面非表示かの二択。この定数と組み合わせる条件に session / user / cookies / headers / auth を入れない。 */
+export const SHOW_EARNINGS_SCENES: boolean = false

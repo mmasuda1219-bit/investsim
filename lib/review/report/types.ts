@@ -274,3 +274,44 @@ export interface SimilarScenes {
   /** 本人の言葉の期間（planned-hold.ts の PlannedHold.label。例「1か月」「半年」）。written のときだけ。default・渡されなかったときは null */
   holdLabel: string | null
 }
+
+// ── 決算発表の届出（Phase 1b-2・2026-11-10・SEC 8-K の区分 2.02）──────────────────────────────────
+
+/**
+ * SEC の 8-K 1件（submissions の filings.recent の form・items・acceptanceDateTime を読んだ形）。
+ * acceptanceDateTime は SEC の書き方のまま（例 '2026-11-02T21:30:23.000Z'。末尾 Z の UTC。sec-events.ts の注釈）。
+ * items は SEC の区分の番号（例 ['2.02', '9.01']）。form は取得口の中だけで使い、API の応答には載せない（応答は 8-K だけに絞ってある）
+ */
+export interface Sec8kEvent {
+  form?: string
+  acceptanceDateTime: string
+  items: readonly string[]
+}
+
+/**
+ * 決算発表の届出のあとの値動きの回数（sec-events.ts の earningsScenesOf の答え）。SimilarScenes と同じく
+ * **騰落率・平均・終値は持たない**。日付はすべて UTC の暦日 YYYY-MM-DD（日足の日付）。
+ */
+export interface EarningsScenes {
+  /** 探した範囲（基準日から遡る固定の3年。similar.ts と同じ決め方。すべて買った日より前） */
+  window: { from: string; to: string; bars: number }
+  /** 基準日＝買った日より前の最後の営業日 */
+  baseDate: string
+  /**
+   * 買った日の直前の 2.02 の反応日（受け付けの後に最初に終値が付いた日）。買った日そのものなら買った日。
+   * **注意（2026-11-10 点検 S3）**: 買った日より前に、受け付けの後の終値が1本も無いとき（sec-events.ts の ti<0。k=0）は、
+   * 反応日を探さずに**買った日をそのまま入れる**（買った日以降の日足を読まないため）。土日に買った記録では、実際の反応日（月曜）ではなく
+   * 土日の日付になる。つまり「反応日」とは限らない。画面はこの値を読まない（位置は daysSinceEvent で書く）。反応日として使わないこと
+   */
+  eventDay: string
+  /** 反応日から買った日までの営業日の数（0〜EARNINGS_WINDOW_DAYS） */
+  daysSinceEvent: number
+  /** 数えた届出の数（= up + down + same） */
+  count: number
+  up: number
+  down: number
+  same: number
+  holdDays: number
+  holdSource: 'written' | 'default'
+  holdLabel: string | null
+}

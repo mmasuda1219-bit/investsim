@@ -18,7 +18,8 @@
 //       売り終えた記録だけで出し、保有中・一部売り・スイッチ off・日足なし・最小未満では null。SHOW_SIMILAR_SCENES は false の直値
 //  (10) 部品: 見出し・規則の全文・結果の文・常時の1文・出所が畳まれず（details／summary が無い）そのまま出る。3つの数は 上→下→同じ・同じ class。
 //       緑・赤の色・「%」の直書き・リンク・選ばせる欄・動きが無い。字は 12px 以上。390px で崩れない形（3列の格子・折り返し）
-//  (11) ページ: fetch は既存の3本だけ（似た場面のための新しい取得が無い）・既に取った bars を渡す・null なら描かない・置く位置。
+//  (11) ページ: fetch は既存の3本＋決算発表の届出（1b-2・2026-11-10）の1本だけ（似た場面のための新しい取得が無い）・既に取った bars を渡す・
+//       null なら描かない・置く位置。1b-2 の1本はスイッチが off なら URL が null で呼ばない（動きは check-review-sec-events.ts (16)）。
 //       開発用ページ: 似た場面の区画は実データ（getHistory・5y・allowMock: false）で、見本の合成の日足を読まない
 //  (12) 日付の境目（reviewer S1）: 日本時間の早朝の買い・米国株の引け後の買い。いまの UTC の暦日の扱いのまま、現挙動で固定
 //  (13) 手計算の例（reviewer S4）: 30本の日足で場面が3個。期待値（基準日・count・up/down/same）を直書き（素朴な数え方とは別）
@@ -596,8 +597,18 @@ console.log('■ (11) ページ（app/review/[recordId]/page.tsx）と開発用�
   const raw = read(PAGE_FILE)
   const p = stripComments(raw)
   const fetches = [...p.matchAll(/fetch\(([^,)]*)/g)].map(m => m[1].trim())
-  check(`ページの fetch は既存の3本だけ（日足 /history?period=5y・一次情報の GET と POST）。似た場面のための新しい取得が無い（実測: ${fetches.join(' ／ ')}）`,
-    fetches.length === 3 && fetches[0].includes('/history?period=5y') && fetches.slice(1).every(f => f === 'url') && !/similar|sec-events/i.test(fetches.join(' ')))
+  // 2026-11-10 Phase 1b-2: 決算発表の届出の1本（secUrl）を足したので4本。似た場面（1b-1）のための取得は今も無い
+  check(`ページの fetch は4本だけ（日足 /history?period=5y・一次情報の GET と POST・決算発表の届出 secUrl）。似た場面（1b-1）のための新しい取得が無い（実測: ${fetches.join(' ／ ')}）`,
+    fetches.length === 4 && fetches[0].includes('/history?period=5y') && fetches[1] === 'url' && fetches[2] === 'url' && fetches[3] === 'secUrl' && !/similar/i.test(fetches.join(' ')))
+  check('4本目（secUrl）は earningsEventsUrl({ show: SHOW_EARNINGS, record }) だけから作る・SHOW_EARNINGS は SHOW_SIMILAR_SCENES && SHOW_EARNINGS_SCENES・URL が null なら fetch の前に戻る（スイッチ off なら増えない）',
+    p.includes('const SHOW_EARNINGS = SHOW_SIMILAR_SCENES && SHOW_EARNINGS_SCENES') && p.includes('const secUrl = record ? earningsEventsUrl({ show: SHOW_EARNINGS, record }) : null') &&
+      (p.match(/secUrl\s*=/g) ?? []).length === 1 && /useEffect\(\(\) => \{\s*if \(!secUrl\) return\s*let alive = true\s*fetch\(secUrl\)/.test(p) &&
+      !p.includes('sec-events') && /import \{[^}]*\bSHOW_EARNINGS_SCENES\b[^}]*\} from '@\/lib\/features'/.test(p) && !/SHOW_EARNINGS_SCENES\s*=/.test(p))
+  check('決算発表の届出の節（1b-2）は「過去の似た場面では」の直後・一次情報の前・null なら描かない・同じ bars と日足の時点を使う',
+    p.indexOf('<SimilarScenes') < p.indexOf('<EarningsScenes') && p.indexOf('<EarningsScenes') < p.indexOf('<PrimarySources') && (p.match(/<EarningsScenes\b/g) ?? []).length === 1 &&
+      p.slice(p.indexOf('<SimilarScenes'), p.indexOf('<EarningsScenes')).replace(/\{\s*\}/g, '').replace(/<SimilarScenes[^>]*\/>\}/, '').trim() === '{earnings &&' &&
+      p.includes('{earnings && <EarningsScenes scenes={earnings} barsFetchedAt={quotedAt} secFetchedAt={secFetchedAtOf(secBody)} />}') &&
+      p.includes('earningsScenesForRecord({ show: SHOW_EARNINGS, record, bars, sec: secBody })') && !p.includes('earningsScenesOf'))
   check('ページは similarScenesForRecord に SHOW_SIMILAR_SCENES・record・既に取った bars を渡すだけ（予定の期間はページの parsePlannedHold の値を渡さない・reviewer W4）',
     p.includes('similarScenesForRecord({ show: SHOW_SIMILAR_SCENES, record, bars })') && !p.includes('plannedHoldDays') &&
       p.includes("const bars = figure === 'loading' ? null : figure.bars") && p.indexOf("const bars = figure === 'loading'") < p.indexOf('similarScenesForRecord('))

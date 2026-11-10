@@ -77,22 +77,22 @@ export interface SimilarScenesInput {
   holdLabel?: string | null
 }
 
-const barDay = (b: HistoricalBar) => dayKey(b.time * 1000)
+export const barDay = (b: HistoricalBar) => dayKey(b.time * 1000)
 
 /** 'YYYY-MM-DD' の n 年前の同じ日（UTC の暦日）。2/29 は Date.UTC の繰り上げで 3/1 */
-function yearsBefore(day: string, n: number): string {
+export function yearsBefore(day: string, n: number): string {
   const [y, m, d] = day.split('-').map(Number)
   return dayKey(Date.UTC(y - n, m - 1, d))
 }
 
 /** 'YYYY-MM-DD' の n 暦日後 */
-function daysAfter(day: string, n: number): string {
+export function daysAfter(day: string, n: number): string {
   const [y, m, d] = day.split('-').map(Number)
   return dayKey(Date.UTC(y, m - 1, d) + n * DAY_MS)
 }
 
 /** 欠損を捨て、同じ暦日を1本にし、time の昇順に並べる（入力は書き換えない） */
-function cleanBars(bars: readonly HistoricalBar[]): HistoricalBar[] {
+export function cleanBars(bars: readonly HistoricalBar[]): HistoricalBar[] {
   const byDay = new Map<string, HistoricalBar>()
   for (const b of bars) {
     if (!b || !Number.isFinite(b.time) || !Number.isFinite(b.close) || !(b.close > 0)) continue
@@ -125,7 +125,7 @@ export function sceneRuleKey(r: SceneRule): SceneRuleKey {
 }
 
 /** sorted[i] を始まりとする場面の、期間の終わりの足の添え字。範囲（＝買った日より前）の中に無ければ null */
-function endIndexOf(sorted: readonly HistoricalBar[], i: number, holdDays: number, holdSource: 'written' | 'default'): number | null {
+export function endIndexOf(sorted: readonly HistoricalBar[], i: number, holdDays: number, holdSource: 'written' | 'default'): number | null {
   if (holdSource === 'default') {
     const j = i + holdDays
     return j < sorted.length ? j : null

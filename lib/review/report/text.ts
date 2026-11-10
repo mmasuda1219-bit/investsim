@@ -3,6 +3,7 @@ import { PROCESS_THRESHOLD } from './score'
 import { JST_OFFSET_MS } from './types'
 import { BIG_MOVE_PCT } from '@/lib/review/base-rates'
 import { TREND_BARS, TREND_THRESHOLD_PCT } from './similar'
+import { EARNINGS_ITEM, EARNINGS_WINDOW_DAYS } from './sec-events'
 import type {
   Completeness,
   CompletenessKey,
@@ -383,7 +384,7 @@ export const ANALYSIS_NEXT: Readonly<Record<RadarAxis, string>> = {
 
 // ── 過去の似た場面（Phase 1b-1・2026-11-09・docs/review-redesign/PLAN-phase1b.md「画面の文」）─────────────
 //  文は計画のまま。差し込むのは日付・本数・期間・回数だけ。規則の全文・常時の1文・出所は畳まずに出す（部品側の決まり）。
-//  1b-2（SEC 8-K）の文はまだ入れない。
+//  1b-2（SEC 8-K 2.02）の文はこの節の末尾（2026-11-10）。
 //  禁止語の検査: scripts/check-review-similar.ts（「−5%」「±3%」は規則の説明として例外）・scripts/check-review-report.ts (6)。
 //  計画から変えたところ（2026-11-09 builder）:
 //   - 「{H}が過ぎるまで次は数えません」→「その日から{期間}が過ぎるまで、次の場面は数えません」（「次は」が scripts/lib/habits-forbidden.ts の語に当たるため）
@@ -481,4 +482,72 @@ export function similarResultText(s: { count: number; up: number; down: number; 
 /** 出所と時点「日足: Yahoo Finance（取得 9/11 15:00）」。時点が読めなければ時刻を作らない */
 export function similarSourceText(at: number | null): string {
   return at === null ? '日足: Yahoo Finance（取得時点が分かりません）' : `日足: Yahoo Finance（取得 ${clockText(at)}）`
+}
+
+// ── 業績の発表の届出のあと（Phase 1b-2・2026-11-10・PLAN-phase1b.md「1b-2 の追加文」）──────────────────────
+//  計算は sec-events.ts の earningsScenesOf。言い方は 1b-1 の点検の後の形にそろえる（期間の説明は独立した1文＝similarHoldSentence、
+//  比べる日は similarCompareDayText「20営業日後」「30日後（休みの日なら次の営業日）」、決まりの文は「同じ日足と届出の一覧からは」）。
+//  計画の追加文から変えたところ（2026-11-10 builder）:
+//   - 「受け付けられた日から{k}営業日後」→「受け付けられた後、最初に終値が付いた日から{k}営業日後」（k は反応日から数える。
+//     東部時間 16 時より後や休みの日の受付では、受け付けた日と反応日が別の日になり、元の言い方では日数が合わない）。k が 0 のときは別の文（下）
+//   - 点検の後（reviewer 2026-11-10 W3）: k=0 は「買った日より前に、受け付けの後の終値が1本も無い」ときで、買った日が最初に終値が付く日そのもの
+//     （前の日の引け後の受付）のことも、それより前（金曜 16:30 ET の受付・土曜に買った）のこともある。「最初に終値が付いた日でした」は後者で事実と合わない。
+//     買った日以降の日足は読まない決まり（買った日に足があるかで文を変えると、買った日以降の日足で答えが変わる）なので、両方で正しい1文にした
+//   - 「{H}が過ぎた最初の日の終値」→「その日から{比べる日}の終値」（1b-1 で「過ぎた最初の日」をやめたのと同じ理由）
+//  禁止語の検査: scripts/check-review-sec-events.ts・scripts/check-review-report.ts (6)。
+
+//  呼び名（オーナー決定 2026-11-10）: 「決算発表の届出」→「業績の発表の届出」。区分 2.02（Results of Operations and Financial Condition）は
+//  四半期決算のほか、業績の速報なども含むため、「決算」と呼ぶと中身より狭く読まれる。
+const EARNINGS_FILING_NAME = `業績の発表の届出（8-K の区分 ${EARNINGS_ITEM}）`
+
+/**
+ * 節の見出し（1件のページの h2・2026-11-10 後半）。「過去の似た場面では」と並べて読めるように同じ形にした。
+ * 「あと」（「あと◯回」に読まれる語）を使わないので「業績の発表のあとでは」にしない。上・下のどちらかを見出しにしない。
+ * 「決算」でなく「業績の発表」（オーナー決定 2026-11-10・上の EARNINGS_FILING_NAME と同じ理由）
+ */
+export const EARNINGS_HEADING = '過去の業績の発表の届出では'
+
+/**
+ * 1文目: 買った日が、直前の 2.02 の反応日から何営業日後か（k は 0〜5）。
+ * k=0（買った日より前に、受け付けの後の終値が無い）は、買った日が最初に終値が付く日か、それより前（休みの日の買い）なので、その両方で正しい文
+ */
+export function earningsLeadText(k: number): string {
+  if (k === 0) return `あなたが買ったのは、${EARNINGS_FILING_NAME}が受け付けられた後から、最初に終値が付く日までの間でした（その日を含みます。${EARNINGS_WINDOW_DAYS}営業日以内のときだけ数えます）。`
+  return `あなたが買った日は、${EARNINGS_FILING_NAME}が受け付けられた後、最初に終値が付いた日から${k}営業日後でした（${EARNINGS_WINDOW_DAYS}営業日以内のときだけ数えます）。`
+}
+
+/** 2文目: 何と何を比べたか */
+export function earningsCompareText(a: Pick<SimilarHoldArgs, 'holdDays' | 'holdSource'>): string {
+  return `この銘柄のそれより前の ${EARNINGS_ITEM} の届出それぞれについて、受け付けの後の最初の終値と、その日から${similarCompareDayText(a)}の終値を比べました。`
+}
+
+/**
+ * 1b-2 だけの常時の1文（畳まない・SIMILAR_NOTE の直後・同じ字の大きさと色）。legal-compliance 2026-11-10:
+ * 出来事に絞った回数は「この銘柄は決算の後に上がる」と読まれやすい。偏った回数でも表示を変えず（出す／出さないは回数だけで決める）、
+ * どの記録にも同じ一般の事実の1文で受ける（上・下の比で文を変えない）
+ */
+export const EARNINGS_NOTE = '回数は、その3年間の株価全体の向きに左右されます。業績の発表の届出が値動きの理由だったかどうかは、この回数からは分かりません。'
+
+/** 決まりの全文（畳まない） */
+export function earningsRuleText(a: Omit<SimilarRuleTextArgs, 'baseDate'>): string {
+  const span = similarHoldSpanText(a)
+  return (
+    `届出の数え方（決まった規則で数えています。同じ日足と届出の一覧からは、毎回同じ答えになります）: ` +
+    `数えるのは、区分 ${EARNINGS_ITEM} を含む 8-K だけです（区分 9.01 だけの 8-K と、訂正の届出 8-K/A は数えません）。` +
+    `受け付けが米国東部時間の16時より前なら、その日かその後に最初に付いた終値を、16時かそれより後なら、次の日かその後に最初に付いた終値を基点にします。` +
+    `探した範囲は ${a.from}〜${a.to}（日足 ${a.barCount.toLocaleString('en-US')}本。すべてあなたが買った日より前）です。` +
+    `1つ数えたら、その日から${span}が過ぎるまで、次の届出は数えません。` +
+    `${similarCompareDayText(a)}が買った日か、それより後になる届出は数えません。`
+  )
+}
+
+/** 結果の文。3つの数は部品側で別の要素・同じ大きさ（上だけを見出しにしない） */
+export function earningsResultText(s: { count: number; up: number; down: number; same: number } & SimilarHoldArgs): string {
+  return `数えた届出は${s.count}回。${similarHoldSentence(s)}上が${s.up}回、下が${s.down}回、同じが${s.same}回でした。`
+}
+
+/** 出所と時点「出来事: SEC EDGAR の 8-K（提出書類の区分 2.02）（取得 11/10 15:00）」。時点が読めなければ時刻を作らない */
+export function earningsSourceText(at: number | null): string {
+  const head = `出来事: SEC EDGAR の 8-K（提出書類の区分 ${EARNINGS_ITEM}）`
+  return at === null ? `${head}（取得時点が分かりません）` : `${head}（取得 ${clockText(at)}）`
 }
