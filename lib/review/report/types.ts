@@ -234,3 +234,43 @@ export interface ReportAggregate {
   /** radar.current が無ければ null */
   analysis: AnalysisPick | null
 }
+
+// ── 過去の似た場面（Phase 1b-1・2026-11-09・docs/review-redesign/PLAN-phase1b.md）─────────────
+
+/**
+ * 似た場面の区分の (i)。基準日までの20営業日の終値の変化（similar.ts の TREND_* の境目で分ける）。
+ *  down −5%以下 / flat −5%〜+5%（両端を含まない） / up +5%以上
+ */
+export type SceneTrend = 'down' | 'flat' | 'up'
+
+/** 似た場面の区分: (i) 20営業日の終値の変化の3区分 ×（ii）その日の前日比が ±BIG_MOVE_PCT 以上か */
+export interface SceneRule {
+  trend: SceneTrend
+  bigMove: boolean
+}
+
+/** 区分の鍵（例 'flat|big'）。同じ鍵の日を「似た場面」として数える */
+export type SceneRuleKey = `${SceneTrend}|${'big' | 'calm'}`
+
+/**
+ * 過去の似た場面の回数（similar.ts の similarScenesOf の答え）。
+ * **騰落率・平均・終値は持たない**（上・下・同じの回数だけ。法務 2026-11-08: 回数を「この先の値動き」に読ませない）。
+ * 日付はすべて UTC の暦日 YYYY-MM-DD（outcome.ts の dayKey と同じ基準）。
+ */
+export interface SimilarScenes {
+  /** 探した範囲（基準日から遡る固定の3年のうち、実際にあった日足の最初と最後と本数。すべて買った日より前） */
+  window: { from: string; to: string; bars: number }
+  ruleKey: SceneRuleKey
+  /** 基準日＝買った日より前の最後の営業日（日足の日付） */
+  baseDate: string
+  /** 数えた場面の数（= up + down + same） */
+  count: number
+  up: number
+  down: number
+  same: number
+  /** 比べた期間。holdSource が written なら本人の予定の期間（暦日）、default なら DEFAULT_HOLD_DAYS 営業日 */
+  holdDays: number
+  holdSource: 'written' | 'default'
+  /** 本人の言葉の期間（planned-hold.ts の PlannedHold.label。例「1か月」「半年」）。written のときだけ。default・渡されなかったときは null */
+  holdLabel: string | null
+}

@@ -8,13 +8,14 @@ import { PriceSincePanel, PRICE_SOURCE, fmtPrice } from '@/components/review/Pri
 import { PremiseChain } from '@/components/review/PremiseChain'
 import { PlanVsActualBars } from '@/components/review/PlanVsActualBars'
 import { PrimarySources } from '@/components/review/PrimarySources'
+import { SimilarScenes, similarScenesForRecord } from '@/components/review-report/SimilarScenes'
 import { findRecord, openShares, type ReviewRecord } from '@/lib/review/record'
 import { computeBaseRates, type BaseRate } from '@/lib/review/base-rates'
 import { parsePlannedHold } from '@/lib/review/planned-hold'
 import { isNoRule, parseExitLevel } from '@/lib/review/exit-rule'
 import { parseReason } from '@/lib/trade/reason'
 import { fetchPortfolio } from '@/lib/portfolio'
-import { SHOW_AI_WATCH } from '@/lib/features'
+import { SHOW_AI_WATCH, SHOW_SIMILAR_SCENES } from '@/lib/features'
 import type { HistoricalBar } from '@/types'
 import type { PrimarySourceResult } from '@/lib/review/primary-sources/types'
 
@@ -26,6 +27,7 @@ import type { PrimarySourceResult } from '@/lib/review/primary-sources/types'
  *   → あなたが書いたこと（見立て／注目／降りる条件・原文のまま）→ 売るときに書いたこと
  *   → ロジックの検証（PremiseChain）→ 言ったこと vs やったこと（PlanVsActualBars＋PriceSincePanel）
  *   → 起きたことの頻度（base-rates・各項目に対象期間／本数／出所／取得時点）
+ *   → 過去の似た場面では（Phase 1b-1・SimilarScenes。売り終えた記録・SHOW_SIMILAR_SCENES・回数が最小以上のときだけ。日足は上の figure.bars をそのまま使い、新しい通信をしない）
  *   → あなたが書いていないことの、出どころ（S3c・PrimarySources・一次情報の一覧。status が ok のときだけ節を出す）
  *   → 数字（最下部）→ フッター
  * §7 は S3a では節ごと出さない（S3b）。
@@ -319,6 +321,9 @@ export default function ReviewRecordPage({ params }: { params: Promise<{ recordI
 
   const bars = figure === 'loading' ? null : figure.bars
   const quotedAt = figure === 'loading' ? null : figure.at
+  // 過去の似た場面（Phase 1b-1）: 既に取った figure.bars を渡すだけ。売り終えた記録・スイッチ on・回数が足りるときだけ（それ以外は null＝節ごと出さない）
+  // 予定の期間は similarScenesForRecord の中でレポートと同じ読み方（plannedHoldOf(entryFields(...))）で読む。上の plannedHold（PlanVsActualBars 用）は渡さない
+  const similar = similarScenesForRecord({ show: SHOW_SIMILAR_SCENES, record, bars })
   const baseRates = bars ? computeBaseRates({ symbol: record.symbol, bars, entryAt: record.entryAt, exitAt, exitLevel, entryPrice: record.entryPrice }) : []
 
   const soldLine =
@@ -462,6 +467,9 @@ export default function ReviewRecordPage({ params }: { params: Promise<{ recordI
           <p className="text-caption text-muted">{DISTRIBUTION_NOTE}</p>
         </div>
       </section>
+
+      {/* ── 過去の似た場面では（Phase 1b-1・同じ日足から数える。null なら節ごと出さない＝「あと◯回」と書かない） ── */}
+      {similar && <SimilarScenes scenes={similar} fetchedAt={quotedAt} />}
 
       {/* ── あなたが書いていないことの、出どころ（S3c・status が ok のときだけ節が出る） ── */}
       <PrimarySources result={sources} />

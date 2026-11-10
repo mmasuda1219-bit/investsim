@@ -1,6 +1,8 @@
 import { MATERIAL_LABEL } from '@/lib/review/habits/text'
 import { PROCESS_THRESHOLD } from './score'
 import { JST_OFFSET_MS } from './types'
+import { BIG_MOVE_PCT } from '@/lib/review/base-rates'
+import { TREND_BARS, TREND_THRESHOLD_PCT } from './similar'
 import type {
   Completeness,
   CompletenessKey,
@@ -377,4 +379,106 @@ export const ANALYSIS_NEXT: Readonly<Record<RadarAxis, string>> = {
   exitPlan: '/trade の【降りる条件】に、買値からの%か株価を1つ書くと、この軸に数えられます。',
   breadth: '/trade の【見立て】に、見た事実を2種類以上に分けて書くと、この軸に数えられます。',
   continuity: '/trade で書いた記録が、期間の中の週にまんべんなく並ぶと、この軸に数えられます。',
+}
+
+// ── 過去の似た場面（Phase 1b-1・2026-11-09・docs/review-redesign/PLAN-phase1b.md「画面の文」）─────────────
+//  文は計画のまま。差し込むのは日付・本数・期間・回数だけ。規則の全文・常時の1文・出所は畳まずに出す（部品側の決まり）。
+//  1b-2（SEC 8-K）の文はまだ入れない。
+//  禁止語の検査: scripts/check-review-similar.ts（「−5%」「±3%」は規則の説明として例外）・scripts/check-review-report.ts (6)。
+//  計画から変えたところ（2026-11-09 builder）:
+//   - 「{H}が過ぎるまで次は数えません」→「その日から{期間}が過ぎるまで、次の場面は数えません」（「次は」が scripts/lib/habits-forbidden.ts の語に当たるため）
+//   - 点検の後（reviewer 2026-11-09）: {H} を文に埋めると「…ので、20営業日が過ぎた最初の日の終値」とねじれるので、期間の説明を
+//     独立した1文（similarHoldSentence）にし、比べる日は計算と一致する言い方（similarCompareDayText）にした。
+//     「過ぎた最初の日」は default（20本あとの足＝20営業日後の当日）と合わないのでやめた。
+//     「同じ記録には毎回同じ答え」→「同じ日足からは、毎回同じ答え」（日足は今日から約5年しか取れず、買って約2年を過ぎると節が出なくなるため）
+
+/** 節の見出し（1件のページの h2）。上・下のどちらかを見出しにしない */
+export const SIMILAR_HEADING = '過去の似た場面では'
+
+/** 3つの数の並び（固定の順: 上 → 下 → 同じ）と札。部品はこの順のまま並べ、並べ替えない・どれかを大きくしない */
+export const SIMILAR_COUNT_ORDER = ['up', 'down', 'same'] as const
+export const SIMILAR_COUNT_LABEL: Readonly<Record<(typeof SIMILAR_COUNT_ORDER)[number], string>> = { up: '上', down: '下', same: '同じ' }
+
+/** 回数の書き方「19回」 */
+export function similarCountText(n: number): string {
+  return `${n}回`
+}
+
+/** 常時の1文（畳まない） */
+export const SIMILAR_NOTE ='過去に起きた回数で、この先の値動きを示すものではありません。'
+
+/** 期間の書き分けに要る3つ（SimilarScenes の同じ名前の値） */
+export interface SimilarHoldArgs {
+  holdDays: number
+  holdSource: 'written' | 'default'
+  /** 本人の言葉（PlannedHold.label）。written のときだけ使う。null なら日数だけを書く */
+  holdLabel: string | null
+}
+
+/**
+ * 期間の説明（独立した1文・結果の文の頭に置く）。
+ *  written: 「あなたが書いた予定の期間は「1か月」（30日）です。」（言葉が無ければ「…期間は30日です。」）
+ *  default: 「予定の期間が書かれていないので、20営業日で数えました。」
+ */
+export function similarHoldSentence(a: SimilarHoldArgs): string {
+  if (a.holdSource === 'default') return `予定の期間が書かれていないので、${a.holdDays}営業日で数えました。`
+  return a.holdLabel ? `あなたが書いた予定の期間は「${a.holdLabel}」（${a.holdDays}日）です。` : `あなたが書いた予定の期間は${a.holdDays}日です。`
+}
+
+/** 期間の長さ（規則の全文の「◯が過ぎるまで」）: written「予定の期間（30日）」／default「20営業日」 */
+export function similarHoldSpanText(a: Pick<SimilarHoldArgs, 'holdDays' | 'holdSource'>): string {
+  return a.holdSource === 'written' ? `予定の期間（${a.holdDays}日）` : `${a.holdDays}営業日`
+}
+
+/**
+ * 比べる日（similar.ts の endIndexOf と同じ決め方）:
+ *  written: 「30日後（休みの日なら次の営業日）」＝その日＋30暦日の日以降の最初の足
+ *  default: 「20営業日後」＝その日から20本あとの足
+ */
+export function similarCompareDayText(a: Pick<SimilarHoldArgs, 'holdDays' | 'holdSource'>): string {
+  return a.holdSource === 'written' ? `${a.holdDays}日後（休みの日なら次の営業日）` : `${a.holdDays}営業日後`
+}
+
+/** 'YYYY-MM-DD' → '9/1' */
+function monthDayText(day: string): string {
+  const [, m, d] = day.split('-')
+  return `${Number(m)}/${Number(d)}`
+}
+
+/** 規則の全文の差し込み（SimilarScenes から部品が詰める。barCount は SimilarScenes.window の本数） */
+export interface SimilarRuleTextArgs {
+  baseDate: string
+  from: string
+  to: string
+  barCount: number
+  holdDays: number
+  holdSource: 'written' | 'default'
+}
+
+/** 規則の全文（畳まない） */
+export function similarRuleText(a: SimilarRuleTextArgs): string {
+  const span = similarHoldSpanText(a)
+  const t = TREND_THRESHOLD_PCT
+  return (
+    `似た場面の決め方（決まった規則で数えています。同じ日足からは、毎回同じ答えになります）: ` +
+    `あなたが買った日の前の営業日（${monthDayText(a.baseDate)}）を基準にしました。` +
+    `(1) その日までの${TREND_BARS}営業日で、終値が「−${t}%以下／−${t}%〜+${t}%／+${t}%以上」のどれだったか、` +
+    `(2) その日の終値が前日の終値から ±${BIG_MOVE_PCT}% 以上動いたかどうか、の2つが基準の日と同じ日を、同じ銘柄の日足から探しました。` +
+    `探した範囲は ${a.from}〜${a.to}（日足 ${a.barCount.toLocaleString('en-US')}本。すべてあなたが買った日より前）です。` +
+    `1つ当てはまったら、その日から${span}が過ぎるまで、次の場面は数えません。` +
+    `${similarCompareDayText(a)}が買った日か、それより後になる場面は数えません。`
+  )
+}
+
+/** 結果の文。期間の説明を独立した1文で先に置き、比べる文は短く。3つの数は部品側で別の要素・同じ大きさにする（上だけを見出しにしない） */
+export function similarResultText(s: { count: number; up: number; down: number; same: number } & SimilarHoldArgs): string {
+  return (
+    `似た場面は${s.count}回。${similarHoldSentence(s)}` +
+    `それぞれの日の終値と、${similarCompareDayText(s)}の終値を比べると、上が${s.up}回、下が${s.down}回、同じが${s.same}回でした。`
+  )
+}
+
+/** 出所と時点「日足: Yahoo Finance（取得 9/11 15:00）」。時点が読めなければ時刻を作らない */
+export function similarSourceText(at: number | null): string {
+  return at === null ? '日足: Yahoo Finance（取得時点が分かりません）' : `日足: Yahoo Finance（取得 ${clockText(at)}）`
 }

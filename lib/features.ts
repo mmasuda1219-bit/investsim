@@ -52,3 +52,11 @@ export const LAB_CRITIQUE_AI: boolean = false
  *  --danger を「取り消せない操作」以外に使うのはこのページだけの例外（DESIGN.md §4 P8 の例外。他の画面には広げない）。
  *  色を出す口は lib/lab/display.ts の signStyle（class）と signColor（SVG の塗り）の2か所だけ。components/lab/** には --success／--danger を書かない。 */
 export const LAB_SIGN_COLOR: boolean = true
+
+/** /review/[recordId]（1件のふりかえり）の「過去の似た場面では」（Phase 1b-1・2026-11-09・docs/review-redesign/PLAN-phase1b.md）を出すか。
+ *  **本番で有効にするのは弁護士確認 E21（docs/drafts/lawyer-questions-evaluation-2026-10-05.md）の後**（DECISIONS 2026-11-09）。
+ *  それまでは false のまま、見え方は開発用ページ /dev/review-report で確かめる。true にしても出るのは売り終えた記録だけ
+ *  （components/review-report/SimilarScenes.tsx の similarScenesForRecord）。
+ *  継承する不変条件（SHOW_AI_WATCH と同じ）: 公開か全面非表示かの二択。この定数と組み合わせる条件に session / user / cookies / headers / auth を入れない。
+ *  型を boolean と明示する理由は SHOW_INVESTOR_MODELS と同じ。 */
+export const SHOW_SIMILAR_SCENES: boolean = false

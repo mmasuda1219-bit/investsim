@@ -25,6 +25,7 @@
 //      legal-compliance 2026-11-08 の不変条件: 4マスの丸にリンク・銘柄名・記録番号が無い・最近の記録の行に点と4マスの札が無い・材料別の棒は固定順・
 //      課金の語が無い・呼び名の断りと材料別の断りと『外れるとしたら』の文が描いた結果に出る（今日の株価を入れないことは (4)）
 //  (11) 出荷の門: 本番ビルド（.next/BUILD_ID）があるときだけ、.next 配下（node_modules・cache・dev を除く）に SEED-FIXTURE-DO-NOT-SHIP と「開発用の見本」が0件、見本のファイル名 review-report-seed がソースマップ（.map）以外で0件（qa Q6）。
+//       2026-11-09 reviewer W1: 開発用ページの似た場面の区画の見分け用の文字列 DEV-SIMILAR-DO-NOT-SHIP も .map 以外で0件（その文字列が区画の中に1回だけあることは常に見る）。
 //      無ければ「skipped」と出して通す
 //
 // 実ネットワーク不要。合成の記録はこの検査の中と見本だけ（製品コードに入れない）。
@@ -58,6 +59,8 @@ function check(name: string, ok: boolean, detail = '') {
 
 const ROOT = process.cwd()
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
+/** 開発用ページの「過去の似た場面では」の区画（similarView）に直書きした見分け用の文字列（(11) が本番の束で探す） */
+const DEV_SIMILAR_DO_NOT_SHIP = 'DEV-SIMILAR-DO-NOT-SHIP'
 const exists = (rel: string) => fs.existsSync(path.join(ROOT, rel))
 /** 注釈を落とす。文字列の中の // は残す（check-review.ts と同じ） */
 function stripComments(src: string): string {
@@ -463,8 +466,11 @@ console.log('■ (6) 禁止語（text.ts の全文）')
     // % を持つ文字列は、割合を作る ofText・騰落率の returnText・配点の規則の「買値からの%」（降りる条件の書き方の説明）だけ。
     // 割合だけの文（「29%」単独）を他の場所で組み立てていないことを見る
     const pctLits = literals(textSrc).filter(s => /[%％]/.test(s))
-    const allowed = (s: string) => s.includes('（${Math.round((count / total) * 100)}%）') || s.startsWith('${sign}${a % 1') || s.includes('買値からの%')
-    check(`割合を出す文は ofText 経由だけ（% を持つ文字列は ofText・returnText・「買値からの%」の説明の ${pctLits.length} 個）`, pctLits.length === 4 && pctLits.every(allowed), pctLits.filter(s => !allowed(s)).join(' / '))
+    // 2026-11-09: 過去の似た場面（Phase 1b-1・PLAN-phase1b.md）の規則の全文の2つ（区分の境目「−5%以下／…」と前日比「±3% 以上」）を足した。
+    // どちらも規則そのものの説明で割合を出す文ではない（scripts/check-review-similar.ts (6) も同じ2か所だけを例外にしている）
+    const allowed = (s: string) => s.includes('（${Math.round((count / total) * 100)}%）') || s.startsWith('${sign}${a % 1') || s.includes('買値からの%') ||
+      s.startsWith('(1) その日までの${TREND_BARS}営業日で、終値が「−${t}%以下／−${t}%〜+${t}%／+${t}%以上」') || s.startsWith('(2) その日の終値が前日の終値から ±${BIG_MOVE_PCT}% 以上動いたかどうか')
+    check(`割合を出す文は ofText 経由だけ（% を持つ文字列は ofText・returnText・「買値からの%」の説明の ${pctLits.length} 個）`, pctLits.length === 6 && pctLits.every(allowed), pctLits.filter(s => !allowed(s)).join(' / '))
   }
   check('レーダーの軸のラベル: 具体性／注目を書いた割合／出口の計画／材料の幅／記録の継続（「リスク想定」と呼ばない）',
     RADAR_AXES.map(a => TEXT.RADAR_AXIS_LABEL[a]).join('／') === '具体性／注目を書いた割合／出口の計画／材料の幅／記録の継続' && !textSrc.includes('リスク想定'))
@@ -554,7 +560,8 @@ console.log('■ (9) scripts/check-review.ts (1) の除外は lib/review/report/
     block.includes("!f.startsWith('lib/review/report/')") && block.includes('2026-11-07') && block.includes('PLAN-phase1.md'))
   check('check-review.ts (1): 除外はこの1フォルダだけ（他の lib/review・app/review は対象のまま）', (block.match(/startsWith\('lib\/review\//g) ?? []).length === 1 && block.includes('APP_REVIEW'))
   check('check-review.ts (1): lib/review/report/score.ts の存在を見る', block.includes("exists('lib/review/report/score.ts')"))
-  check('lib/review/report に5つのファイル（types・score・outcome・aggregate・text）', ['types', 'score', 'outcome', 'aggregate', 'text'].every(n => exists(`lib/review/report/${n}.ts`)) && REPORT_LIB.length === 5)
+  // 2026-11-09: Phase 1b-1 の similar.ts（過去の似た場面・PLAN-phase1b.md）を足して6つ
+  check('lib/review/report に6つのファイル（types・score・outcome・aggregate・text・similar）', ['types', 'score', 'outcome', 'aggregate', 'text', 'similar'].every(n => exists(`lib/review/report/${n}.ts`)) && REPORT_LIB.length === 6)
 }
 
 console.log('■ (10) 画面（components/review-report/**・app/review/page.tsx・app/dev/review-report/page.tsx）')
@@ -800,6 +807,14 @@ console.log('■ (10) 画面（components/review-report/**・app/review/page.tsx
 
 console.log('■ (11) 出荷の門: 本番ビルドに見本が無い')
 {
+  // 探す文字列が開発用ページの似た場面の区画（similarView の NODE_ENV の分岐の中）に実際にある（空振りの検索にしない）
+  const dev = stripComments(read('app/dev/review-report/page.tsx'))
+  const sv = dev.slice(dev.indexOf('async function similarView'))
+  const branch = sv.indexOf("if (process.env.NODE_ENV !== 'production') {")
+  check(`(11) の前提: ${DEV_SIMILAR_DO_NOT_SHIP} が開発用ページの similarView の NODE_ENV の分岐の中に1回だけある`,
+    (dev.match(new RegExp(DEV_SIMILAR_DO_NOT_SHIP, 'g')) ?? []).length === 1 && branch >= 0 && sv.indexOf(DEV_SIMILAR_DO_NOT_SHIP) > branch)
+}
+{
   const NEXT = path.join(ROOT, '.next')
   if (!fs.existsSync(path.join(NEXT, 'BUILD_ID'))) {
     console.log('  skipped: .next がありません（本番ビルドの .next/BUILD_ID が無い。next build のあとに実行すると見ます）')
@@ -811,7 +826,9 @@ console.log('■ (11) 出荷の門: 本番ビルドに見本が無い')
     // ただしソースマップ（.map）は除く: 開発用ページ app/dev/review-report/page.tsx 自身のソース（`await import('@/scripts/fixtures/review-report-seed')`
     // の行）が .next/server/**/*.js.map の sourcesContent に入るため、見本が束に無くても当たってしまう。
     // SEED-FIXTURE-DO-NOT-SHIP と「開発用の見本」は開発用ページのソースに直書きしていない（(10) が見ている）ので、.map も含めて 0 件のまま見る。
-    const fileNeedle = Buffer.from('review-report-seed')
+    // 2026-11-09 reviewer W1: 開発用ページの「過去の似た場面では」の区画（similarView・NODE_ENV の分岐の中）に直書きした
+    // 見分け用の文字列も探す。開発用ページのソースに直書きしているので、review-report-seed と同じく .map は除く。
+    const fileNeedles = [Buffer.from('review-report-seed'), Buffer.from(DEV_SIMILAR_DO_NOT_SHIP)]
     const hits: string[] = []
     let scanned = 0
     const scan = (dir: string) => {
@@ -824,12 +841,12 @@ console.log('■ (11) 出荷の門: 本番ビルドに見本が無い')
           scanned++
           const buf = fs.readFileSync(abs)
           const isMap = e.name.endsWith('.map')
-          if (needles.some(n => buf.indexOf(n) >= 0) || (!isMap && buf.indexOf(fileNeedle) >= 0)) hits.push(path.relative(ROOT, abs).replace(/\\/g, '/'))
+          if (needles.some(n => buf.indexOf(n) >= 0) || (!isMap && fileNeedles.some(n => buf.indexOf(n) >= 0))) hits.push(path.relative(ROOT, abs).replace(/\\/g, '/'))
         }
       }
     }
     scan(NEXT)
-    check(`.next 配下（node_modules・cache・dev を除く ${scanned} ファイル）に SEED-FIXTURE-DO-NOT-SHIP・「開発用の見本」が0件・review-report-seed が .map 以外で0件`, scanned > 0 && hits.length === 0, hits.slice(0, 10).join(', '))
+    check(`.next 配下（node_modules・cache・dev を除く ${scanned} ファイル）に SEED-FIXTURE-DO-NOT-SHIP・「開発用の見本」が0件・review-report-seed と ${DEV_SIMILAR_DO_NOT_SHIP} が .map 以外で0件`, scanned > 0 && hits.length === 0, hits.slice(0, 10).join(', '))
   }
 }
 
