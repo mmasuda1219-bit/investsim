@@ -1,4 +1,5 @@
 // 「学ぶ」（/study）の検査。2026-10-09 に隠しページ /lab/9983 として作り（S-A）、2026-10-19 に /study で**公開**した（S-L1a）。
+// 2026-11-12（S-L2・2026-11-07 オーナー決定 D5）から SHOW_LAB_9983 = false で**いったん非表示**（学ぶを見せない・コードは残す）。
 //   $env:PATH = "C:\Program Files\nodejs;$env:PATH"; npx tsx scripts/check-lab-9983.ts
 //
 // 正は DECISIONS.md 2026-10-09（添削プロトタイプの不変条件）＋ 2026-10-19（/study で公開・4段の1段目）。
@@ -14,14 +15,19 @@
 // 反転しても**残す**のが次の2本（公開しても崩してはいけない線）: 到達条件に session/user/cookies/headers/auth を入れない／
 // client.tsx に fetch(・localStorage・sessionStorage・document.cookie が無い。
 //
+// **2026-11-12（S-L2）に SHOW_LAB_9983 を false に戻した**。(e) は定数で分岐する（どちらの値でも正しい検査にする）:
+//   true（公開）  → metadata の5本（題・社名は data から・openGraph・og:image・twitter）／/study は NAV の1段目
+//   false（非表示）→ metadata が空（Object.keys が0）／NAV に /study が無く、段の定義は SiteNav の STUDY_STAGE に残る
+// (g) は SHOW_LAB_9983 === false を見る。戻すときは (g) を true に戻す（lib/features.ts の SHOW_LAB_9983 の注釈の手順③）。
+//
 // 見るもの（記号は builder への指示書のまま）:
 //  (a) 画面の文字列に禁止語が無い（forbidden.ts の2一覧＋lib/lab/forbidden-extra.ts。Disclaimer の定型文と「将来を予測するものではありません」だけ例外）
 //  (b) lib/lab/9983.ts の全数値に SourceRef があり、URL が www.fastretailing.com / www.jpx.co.jp / www.nikkei.com
 //  (c) 解説文・固定文の本文に2桁以上の数字の直書きが無い（{var} で埋める。「30秒」だけ許可）
 //  (d) components/lab/** に色の直値（--success／--danger／生の色）が無い
-//  (e) 【公開】sitemap に /study がある・noindex が無い・notFound() の口は残る・/study へのリンクは許した入口だけ・到達条件に session 等が無い
+//  (e) 【公開／非表示を定数で分岐】sitemap の /study は SHOW_LAB_9983 に連動・noindex が無い・notFound() の口は残る・/study へのリンクは許した入口だけ・到達条件に session 等が無い
 //  (f) import 禁止（lib/report/claude.ts・lib/ai-trader/**・lib/investors/**（forbidden.ts を除く））・凍結ファイルが HEAD と無変更
-//  (g) 3フラグ（SHOW_LAB_9983 = true・LAB_CRITIQUE_AI = false・LAB_SIGN_COLOR = true）
+//  (g) 3フラグ（SHOW_LAB_9983 = false（2026-11-12 S-L2。2026-10-19〜11-11 は true）・LAB_CRITIQUE_AI = false・LAB_SIGN_COLOR = true）
 //  (h) 添削の見出しが7つ・固定順（データと描画の両方）・§3 の範囲を断る文が当たり0件でも描かれる
 //  (t) 【公開】1社固定の断りが h1 の直下に無条件・数字の時点が data から出る・/trade へ銘柄を引き継がない・/stocks/ へ繋がない
 //  (i) compose を実際に呼ぶ（結論が空／ROE と ROA／全欄埋め／営業利益と純利益の混同／PER の平均 ほか）
@@ -809,7 +815,7 @@ console.log('■ (r) new Date を読むのは Timeline.tsx と client.tsx の us
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-console.log('■ (e) 【公開】sitemap に /study がある・noindex が無い・notFound の口は残る・入口は許した所だけ・到達条件に session 等が無い')
+console.log('■ (e) 【公開／非表示を定数で分岐】sitemap の /study は SHOW_LAB_9983 に連動・noindex が無い・notFound の口は残る・入口は許した所だけ・到達条件に session 等が無い')
 {
   // 2026-10-19 S-L1a で「隠す」から「公開」へ反転した枝。隠していたときの期待値（sitemap に無い・index: false が2つ・リンク0本）は捨てた
   const urls = sitemapRoutes().map(e => e.url)
@@ -824,7 +830,12 @@ console.log('■ (e) 【公開】sitemap に /study がある・noindex が無�
   check('page.tsx: noindex・index: false・follow: false が1つも無い（公開したので検索に載せる。metadata.robots を書かない＝Next の既定 index, follow）',
     !/noindex/.test(page) && !/index:\s*false/.test(page) && !/follow:\s*false/.test(page))
   // 題と説明文は data（lib/lab/9983.ts）から組む。手書きすると画面の本文（検査 (t) が data 由来を強制）と二重管理になる
-  {
+  // 2026-11-12 S-L2: 非表示（SHOW_LAB_9983 = false）の間は metadata を空にする（404 の画面に題・説明文・og・twitter を出さない）。
+  // 公開（true）のときだけ下の5本を見る。どちらの値でも正しい検査にするため、期待値をベタ書きせず定数で分ける
+  if (!SHOW_LAB_9983) {
+    check('page.tsx: SHOW_LAB_9983 = false の間は metadata が空（題・説明文・openGraph・twitter を出さない。Object.keys が0）',
+      Object.keys(studyMetadata).length === 0, j(studyMetadata))
+  } else {
     const co = LAB_9983.company
     const title = String(studyMetadata.title ?? '')
     const desc = String(studyMetadata.description ?? '')
@@ -863,6 +874,8 @@ console.log('■ (e) 【公開】sitemap に /study がある・noindex が無�
    *  **両向きに見る**: 許していない所からリンクしていないこと（stray）と、許した入口が**実際に**リンクしていること
    *  （missing）。後者が無いと「入口を消したのに検査が気づかない」＝公開したのに誰も到達できない状態を通してしまう */
   // 2026-10-25: ホームの「学ぶ」の節（{SHOW_LAB_9983 && ( の内側・「学ぶを開く →」）を入口に足した（scripts/check-entry.ts が内側にあることを見る）
+  // 2026-11-12 S-L2: SHOW_LAB_9983 = false の間、components/SiteNav.tsx が数えられるのは NAV ではなく STUDY_STAGE（段から外した定義・
+  // どこにも描画されない）が '/study' を持つからだけ。ホームの節も {SHOW_LAB_9983 && ( の内側なので描画されない。下の分岐で NAV に無いことを別に見る
   const ALLOWED_LINKERS: readonly string[] = ['components/SiteNav.tsx', 'app/(night)/page.tsx']
   const linkers: string[] = []
   for (const f of [...walk('app'), ...walk('components')]) {
@@ -875,12 +888,21 @@ console.log('■ (e) 【公開】sitemap に /study がある・noindex が無�
   check(`/study へのリンクは許した入口だけ（${ALLOWED_LINKERS.join('・')}）`, stray.length === 0, `許していない所から: ${stray.join(', ')}`)
   check(`/study への入口が実際にある（${ALLOWED_LINKERS.join('・')} の ${linkers.length} 本）`,
     missing.length === 0 && linkers.length === ALLOWED_LINKERS.length, `リンクが無い: ${missing.join(', ')}／実際: ${linkers.join(', ')}`)
-  check('/study はナビの NAV の1段目（4段「学ぶ → くらべる → 書く → 振り返り」の先頭。呼び名は「学ぶ」）', (() => {
+  {
     const nav = stripComments(read('components/SiteNav.tsx'))
     const body = nav.slice(nav.indexOf('export const NAV = ['), nav.indexOf('] as const'))
     const entries = [...body.matchAll(/\{ href: '([^']+)',\s+label: '([^']+)'/g)].map(m => [m[1], m[2]])
-    return entries.length === 4 && entries[0][0] === '/study' && entries[0][1] === '学ぶ'
-  })())
+    if (SHOW_LAB_9983) {
+      check('/study はナビの NAV の1段目（4段「学ぶ → くらべる → 書く → 振り返り」の先頭。呼び名は「学ぶ」）',
+        entries.length === 4 && entries[0][0] === '/study' && entries[0][1] === '学ぶ')
+    } else {
+      // 2026-11-12 S-L2: 段から外した。NAV に残すとナビの段が 404 を指したまま全ページに出る（lib/features.ts の注釈 W2）
+      const stage = nav.match(/export const STUDY_STAGE = \{ href: '([^']+)',\s+label: '([^']+)'/)
+      check('非表示の間（SHOW_LAB_9983 = false・2026-11-12 S-L2）: NAV に /study が無く、段の定義は STUDY_STAGE に残る（href /study・呼び名「学ぶ」）',
+        entries.length > 0 && entries.every(e => e[0] !== '/study') && !body.includes("'/study'") && stage?.[1] === '/study' && stage?.[2] === '学ぶ',
+        `NAV: ${entries.map(e => e[0]).join(', ')}／STUDY_STAGE: ${stage ? `${stage[1]} ${stage[2]}` : '無し'}`)
+    }
+  }
   const oldLinkers = [...walk('app'), ...walk('components')].filter(f => /["'`]\/lab(?:\/|["'`])/.test(stripComments(read(f))))
   check('app/・components/ のどこにも古い住所 /lab へのリンク・参照が無い（308 は足さない決定なので、残っていると 404 に送る）', oldLinkers.length === 0, oldLinkers.join(', '))
 }
@@ -1053,14 +1075,14 @@ console.log('■ (f) import 禁止・凍結ファイルが HEAD と無変更')
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-console.log('■ (g) 3フラグ（SHOW_LAB_9983 は公開なので true）・SHOW_AI_WATCH のすぐ下')
+console.log('■ (g) 3フラグ（SHOW_LAB_9983 は 2026-11-12 から非表示なので false）・SHOW_AI_WATCH のすぐ下')
 {
   const features = stripComments(read('lib/features.ts'))
   check('SHOW_LAB_9983・LAB_CRITIQUE_AI・LAB_SIGN_COLOR が boolean で export されている', typeof SHOW_LAB_9983 === 'boolean' && typeof LAB_CRITIQUE_AI === 'boolean' && typeof LAB_SIGN_COLOR === 'boolean'
     && /export const SHOW_LAB_9983: boolean = (?:true|false)/.test(features) && /export const LAB_CRITIQUE_AI: boolean = (?:true|false)/.test(features) && /export const LAB_SIGN_COLOR: boolean = (?:true|false)/.test(features))
   const order = ['SHOW_AI_WATCH', 'SHOW_LAB_9983', 'LAB_CRITIQUE_AI', 'LAB_SIGN_COLOR'].map(n => features.indexOf(`export const ${n}`))
   check('並び: SHOW_AI_WATCH → SHOW_LAB_9983 → LAB_CRITIQUE_AI → LAB_SIGN_COLOR', order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), order.join(','))
-  check('SHOW_LAB_9983 = true（2026-10-19 S-L1a で /study を公開した。false に戻すと画面が 404・sitemap からも消える＝全面非表示に戻す口）', SHOW_LAB_9983 === true)
+  check('SHOW_LAB_9983 = false（2026-11-07 オーナー決定 D5 を 2026-11-12 S-L2 で実施＝学ぶを見せない・コードは残す。画面は 404・sitemap からも消える。2026-10-19〜11-11 は true。戻すときは true にし、lib/features.ts の注釈の手順③で (e) と NAV もそろえる）', SHOW_LAB_9983 === false)
   {
     // SHOW_LAB_9983 の直前の注釈（/** … */）に、継承する不変条件が言葉で書かれているか。
     // 形だけ書くと「隠す」指示と衝突して止まるので、守りたい目的（二択・ログイン必須にしない）まで残す

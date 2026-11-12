@@ -7,10 +7,11 @@ import { StockSearch } from './StockSearch'
 import { AuthMenu } from './AuthMenu'
 
 /**
- * 4段（学ぶ→くらべる→書く→振り返り＝**1つの判断を作る順**: 題材を読む → 見くらべる → 自分で書く →
- * 20営業日ほど後に読み返す）。並びは難易度ではなく判断を作る順なので、順序を入れ替えないこと。
- * 心臓は `/trade`（COMPANY.md 原則12・2026-10-19 オーナー決定。2026-09-29 の3段「書く→くらべる→読み返す」から変更。
- * 「心臓は `/trade`」は 2026-09-11 から維持）。
+ * 3段（書く→くらべる→振り返り＝**1件の記録が育つ順**: 自分で書く → AIの記録と見くらべる → 20営業日ほど後に読み返す）。
+ * 順序を入れ替えないこと。心臓は `/trade`（COMPANY.md 原則12。「心臓は `/trade`」は 2026-09-11 から維持）。
+ * 2026-11-07 オーナー決定（DECISIONS 同日 D5・S-L2 を 2026-11-12 に実施）で、2026-10-19 の4段（学ぶ→くらべる→書く→振り返り）から
+ * 「学ぶ」（/study）を段から外した。**作ったものは消さず、見せないだけ**（lib/features.ts の SHOW_LAB_9983=false で /study は 404・
+ * sitemap からも消える）。段の定義は下の STUDY_STAGE に退避してある。
  * **段のラベルに番号を付けない**（2026-10-19 に全廃。順番は並び順と呼び名の語そのもので示す。DESIGN.md §6-7）。
  * `/watch`（AIの判断）は段に置かず、「くらべる」の中と全ページ共通フッターの常設リンク（app/layout.tsx）から到達させる
  * （公開か全面非表示かの二択・ログイン必須にしない法務の不変条件・DECISIONS.md 2026-09-29／2026-10-09。
@@ -20,16 +21,24 @@ import { AuthMenu } from './AuthMenu'
  * **この `NAV` が呼び名（label）・行き先（href）・順序の唯一の出所**。label・href・順序は
  * scripts/check-features.ts・check-theme.ts が固定している。
  * 他の画面から呼び名や説明文を参照するときは、**添字（NAV[0] など）ではなく下の labelOf()・hintOf() で路から引く**
- * （添字で読むと並びを変えた日に文が黙って嘘になる。2026-10-19 に3段→4段で実際に起きかけた）。
+ * （添字で読むと並びを変えた日に文が黙って嘘になる。2026-10-19 に3段→4段で実際に起きかけた。2026-11-12 の4段→3段でも並びが変わった）。
  */
 export const NAV = [
-  { href: '/study',  label: '学ぶ',     hint: '1社の決算を題材に、見る・つなげる・書く・添削の練習をする' },
+  { href: '/trade',  label: '書く',     hint: 'なぜ買うのか・どうなったらやめるのかを書く' },
   // hint は「いまある機能」を書く（S1 レビュー W2）。この文はホームの一覧に本文として出るので、
   // S3 で作る「自分のメモとAIのメモを並べる」を先に約束しない（DECISIONS.md 2026-09-29 決定(3)）。
   { href: '/learn',  label: 'くらべる', hint: '条件を決めて過去のデータに当て、AIの分析を読む' },
-  { href: '/trade',  label: '書く',     hint: 'なぜ買うのか・どうなったらやめるのかを書く' },
   { href: '/review', label: '振り返り', hint: '書いた理由と、その後の株価を並べる' },
 ] as const
+
+/**
+ * 段から外した「学ぶ」（S-L2・2026-11-07 オーナー決定 D5）。**NAV には入れない**（ナビにも下部ナビにも出ない）。
+ * 消さずに残すのは、戻す日に呼び名と説明文を作り直さないため。読むのはホームの学ぶ節（app/(night)/page.tsx の
+ * {SHOW_LAB_9983 && ( の内側＝いまは描画されない）だけ。
+ * 戻すときは lib/features.ts の SHOW_LAB_9983 の注釈の手順（定数を true・この1本を NAV に戻す・検査の期待値を戻す）。
+ * 戻す位置（何段目か）はそのときにオーナーが決める（2026-10-19 は1段目だった）。
+ */
+export const STUDY_STAGE = { href: '/study', label: '学ぶ', hint: '1社の決算を題材に、見る・つなげる・書く・添削の練習をする' } as const
 
 type NavHref = (typeof NAV)[number]['href']
 
@@ -141,7 +150,7 @@ function BottomNav({ path }: { path: string }) {
   return (
     <nav
       aria-label="メインナビゲーション"
-      className={`md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 bg-panel ${BOTTOM_SHADOW} pb-[env(safe-area-inset-bottom)]`}
+      className={`md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-3 bg-panel ${BOTTOM_SHADOW} pb-[env(safe-area-inset-bottom)]`}
     >
       {NAV.map(({ href, label, hint }) => {
         const active = isActive(path, href)
@@ -159,7 +168,7 @@ function BottomNav({ path }: { path: string }) {
           >
             {/* 段の番号（{i + 1}）は 2026-10-19 に全廃した（DESIGN.md §6-7・§10-00。ホームが L2 で番号を
                 落としていて規則が割れていたのを、4段にするこの機会に全画面でそろえた）。
-                4列なので呼び名だけを置く（最長「くらべる」4文字。390px で折り返さないことを実測） */}
+                呼び名だけを置く（最長「くらべる」4文字。4列のとき 390px で折り返さないことを実測。2026-11-12 から3列） */}
             <span>{label}</span>
             <span className="sr-only">{hint}</span>
           </Link>

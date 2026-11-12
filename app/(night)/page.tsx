@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
-import { hintOf, labelOf } from '@/components/SiteNav'
+import { STUDY_STAGE, hintOf, labelOf } from '@/components/SiteNav'
 import { Disclaimer } from '@/components/ui/Disclaimer'
 import { AnswerCheckCard } from '@/components/AnswerCheckCard'
 import { MIN_ELAPSED_BUSINESS_DAYS } from '@/lib/entry/answer-examples'
@@ -26,15 +26,16 @@ import s from '@/components/entry/home.module.css'
  * 構成（上から順に。節の間は空白だけで分ける。番号の文字は使わない）:
  *   1. ヒーロー: 2行の見出し（明朝・28/44/52px）→ 支えの1文 → 主ボタン（/trade）＋文字リンク（/review/backfill）。
  *      1200px 以上は左に文・右に実演パネル（components/entry/DemoPanel.tsx）。影はこの実演パネルの1か所だけ（shadow-float クラス）
- *   2〜5. 4段（<ol>）: 学ぶ → くらべる → 書く → 振り返り。見出しは labelOf(href)、主張は hintOf(href)（添字で NAV を読まない）。
+ *   2〜4. 3段（<ol>）: 書く → くらべる → 振り返り（ナビの NAV と同じ順・2026-11-12 S-L2）。見出しは labelOf(href)、主張は hintOf(href)（添字で NAV を読まない）。
  *      1200px 以上は左に文（440px）・右に断片（600px まで）。文は常に左。
- *      学ぶ: 1社固定の断り（FIXED_COMPANY_NOTE・/study と同じ定数）＋題材の1行＋純利益の前期比と翌営業日の前日比
- *            （lib/lab/9983.ts の Sourced から・出典と時点つき）。SHOW_LAB_9983 が false なら節ごと出さない
- *      くらべる: 左右に並べる断片（CompareView・ここで1回だけ）＋「ちがい」＋注記
  *      書く（心臓）: この節だけ淡い青緑の面（--wash）。ヒーローで書いた文が映る欄＋記録された1件＋主ボタン
+ *      くらべる: 左右に並べる断片（CompareView・ここで1回だけ）＋「ちがい」＋注記
  *      振り返り: 「N営業日、待ったことにする」で記録された1件が読み返しの形に変わる＋このサイトのAIの実例2件（実データ）
- *   6. 「最初の1件は、短くてかまいません。」＋主ボタン
- *   7. 免責 <Disclaimer part="general" />（共通部品・地の上・畳まない）
+ *      学ぶ（段から外した・描画しない）: 2026-11-07 オーナー決定 D5 で SHOW_LAB_9983=false。節のコードは {SHOW_LAB_9983 && ( の内側に残す
+ *            （1社固定の断り FIXED_COMPANY_NOTE・題材の1行・純利益の前期比と翌営業日の前日比を lib/lab/9983.ts の Sourced から）。
+ *            呼び名と説明文は SiteNav の STUDY_STAGE から（NAV に無いので labelOf では引けない）
+ *   5. 「最初の1件は、短くてかまいません。」＋主ボタン
+ *   6. 免責 <Disclaimer part="general" />（共通部品・地の上・畳まない）
  *
  * 守っていること:
  *  - AIの判断は **保存済みデータの読み出しだけ**（GET /api/entry/examples の1本。AI推論は走らせない）。架空の判断で埋めない（原則9）
@@ -188,18 +189,22 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ── 2〜5. 4段（学ぶ → くらべる → 書く → 振り返り）。順序は要素で持ち、番号の文字は出さない ── */}
-      <ol className={s.stages} aria-label="このサイトの4つの段">
+      {/* ── 2〜4. 3段（書く → くらべる → 振り返り＝ナビの NAV と同じ順）。順序は要素で持ち、番号の文字は出さない ── */}
+      <ol className={s.stages} aria-label="このサイトの3つの段">
+
+        {/* 学ぶ（2026-11-07 オーナー決定 D5・S-L2 で段から外した）。作ったものは消さず、SHOW_LAB_9983=false で描画しないだけ。
+            呼び名と説明文は NAV ではなく SiteNav の STUDY_STAGE（段から外した定義の退避先）から読む。
+            戻すときに何段目へ置くかはそのときに決める（2026-10-19〜11-12 は1段目。lib/features.ts の SHOW_LAB_9983 の注釈） */}
 
         {SHOW_LAB_9983 && (
           <li className={`${s.section} ${s.stage}`} data-stage="study" aria-labelledby="study-heading">
             <div className={s.stageText}>
               {/* 1社固定の断り（下の p）。/study と同じ定数（文字列で書き直さない）。見出しの直下に無条件で出す */}
-              <h2 id="study-heading" className={s.h2}>{labelOf('/study')}</h2>
+              <h2 id="study-heading" className={s.h2}>{STUDY_STAGE.label}</h2>
               <p className={s.fixedNote}>{FIXED_COMPANY_NOTE}</p>
-              <p className={s.lead}>{hintOf('/study')}</p>
+              <p className={s.lead}>{STUDY_STAGE.hint}</p>
               <p className={s.body}>純利益が増えたと発表された翌営業日に、株価は下がりました。なぜでしょう。</p>
-              <p className={s.more}><Link href="/study" className={s.textLink}>{labelOf('/study')}を開く →</Link></p>
+              <p className={s.more}><Link href="/study" className={s.textLink}>{STUDY_STAGE.label}を開く →</Link></p>
             </div>
             <div className={s.stageBody}>
               <div data-ui className={s.ui}>
@@ -221,31 +226,6 @@ export default function Home() {
             </div>
           </li>
         )}
-
-        <li className={`${s.section} ${s.stage}`} data-stage="compare" aria-labelledby="compare-heading">
-          <div className={s.stageText}>
-            <h2 id="compare-heading" className={s.h2}>{labelOf('/learn')}</h2>
-            <p className={s.lead}>{hintOf('/learn')}</p>
-            <p className={s.body}>
-              与えるのは、上の文そのままです。同じ形式で書かれたAIの記録を、その右に置きます。どちらが良いかは決めません。何が書けていて、何が書けていないかが、見えるだけです。
-            </p>
-            <p className={s.more}><Link href="/learn" className={s.textLink}>{labelOf('/learn')}を開く →</Link></p>
-          </div>
-          <div className={s.stageBody}>
-            <div data-ui className={s.ui}>
-              <CompareView memo={memo} typed={typed} older={older} aiFallback={aiFallback} />
-            </div>
-            {/* 「ちがい」は静的な説明文。差を自動判定して採点しない（採点は助言性に近づく） */}
-            <p className={s.note}>
-              ちがい: 左には「何が起きたらやめるか」の欄があります。右のAIの記録には、その欄がありません。どちらが良いかを、このサイトは判定しません。
-            </p>
-            <p className={s.note}>{NOTE_AI}</p>
-            <p className={`${s.note} ${s.small}`}>いまの「{labelOf('/learn')}」の画面では、{hintOf('/learn')}ことができます。左右に並べて読む画面は準備中です。</p>
-            {SHOW_AI_WATCH && (
-              <Link href="/watch" className={s.textLink}>AIの判断を全部読む →</Link>
-            )}
-          </div>
-        </li>
 
         {/* 心臓。この節だけ淡い青緑の面（--wash）。面の上に --brand の文字は置かない */}
         <li className={`${s.section} ${s.stage} ${s.wash}`} data-stage="write" aria-labelledby="write-heading">
@@ -272,6 +252,31 @@ export default function Home() {
             <div data-ui className={`${s.ui} ${s.bare}`}>
               <RecordView memo={memo} typed={typed} />
             </div>
+          </div>
+        </li>
+
+        <li className={`${s.section} ${s.stage}`} data-stage="compare" aria-labelledby="compare-heading">
+          <div className={s.stageText}>
+            <h2 id="compare-heading" className={s.h2}>{labelOf('/learn')}</h2>
+            <p className={s.lead}>{hintOf('/learn')}</p>
+            <p className={s.body}>
+              与えるのは、上の文そのままです。同じ形式で書かれたAIの記録を、その右に置きます。どちらが良いかは決めません。何が書けていて、何が書けていないかが、見えるだけです。
+            </p>
+            <p className={s.more}><Link href="/learn" className={s.textLink}>{labelOf('/learn')}を開く →</Link></p>
+          </div>
+          <div className={s.stageBody}>
+            <div data-ui className={s.ui}>
+              <CompareView memo={memo} typed={typed} older={older} aiFallback={aiFallback} />
+            </div>
+            {/* 「ちがい」は静的な説明文。差を自動判定して採点しない（採点は助言性に近づく） */}
+            <p className={s.note}>
+              ちがい: 左には「何が起きたらやめるか」の欄があります。右のAIの記録には、その欄がありません。どちらが良いかを、このサイトは判定しません。
+            </p>
+            <p className={s.note}>{NOTE_AI}</p>
+            <p className={`${s.note} ${s.small}`}>いまの「{labelOf('/learn')}」の画面では、{hintOf('/learn')}ことができます。左右に並べて読む画面は準備中です。</p>
+            {SHOW_AI_WATCH && (
+              <Link href="/watch" className={s.textLink}>AIの判断を全部読む →</Link>
+            )}
           </div>
         </li>
 
@@ -326,7 +331,7 @@ export default function Home() {
         </li>
       </ol>
 
-      {/* ── 6. ふつうの一文と、1つの動作 ───────────────────────────────────── */}
+      {/* ── 5. ふつうの一文と、1つの動作 ───────────────────────────────────── */}
       <section aria-label="はじめる" data-section="closing" className={s.cta}>
         <p className={s.sentence}>最初の1件は、短くてかまいません。</p>
         <div className={s.ctaActions}>
@@ -335,7 +340,7 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ── 7. 恒久免責（共通部品。地の上・畳まない・線で区切らない）────────── */}
+      {/* ── 6. 恒久免責（共通部品。地の上・畳まない・線で区切らない）────────── */}
       <div className={s.disclaimer} data-section="disclaimer">
         <Disclaimer part="general" />
       </div>

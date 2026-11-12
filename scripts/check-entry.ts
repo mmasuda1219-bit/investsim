@@ -17,11 +17,12 @@
 //    1200px 以上は左に文・右に実演パネル（影はこの1か所だけ＝shadow-float クラス）
 //  - 実演パネル（components/entry/DemoPanel.tsx）: reason.ts の問い・3つの状態の移り変わり（1.6秒／5.5秒）・触ると止まる・
 //    タブが隠れたら止める・「動きを減らす」で動かさない・保存も送信もしない
-//  - 4段（<ol>・番号の文字なし・data-stage が study → compare → write → review）。見出しは labelOf(href)・主張は hintOf(href)
-//    学ぶ: {SHOW_LAB_9983 && ( の内側・1社固定の断り（FIXED_COMPANY_NOTE を import）・数字は lib/lab/9983.ts の Sourced から出典と時点つき
-//    くらべる: 左右に並べる断片（ここで1回だけ）・「ちがい」・注記（C）
+//  - 3段（<ol>・番号の文字なし・data-stage が write → compare → review＝ナビの NAV と同じ順・2026-11-12 S-L2）。見出しは labelOf(href)・主張は hintOf(href)
 //    書く: この節だけ --wash の面・--brand の文字を置かない
+//    くらべる: 左右に並べる断片（ここで1回だけ）・「ちがい」・注記（C）
 //    振り返り: 押すと読み返しの形に変わる1件・AIの実例2件（AnswerCheckCard）・選び方の1文・注記（C）
+//    学ぶ（段から外した。2026-11-07 オーナー決定 D5）: SHOW_LAB_9983 = false で描画しない。節のコードは {SHOW_LAB_9983 && ( の内側に残し、
+//      呼び名と説明文は SiteNav の STUDY_STAGE から。1社固定の断り（FIXED_COMPANY_NOTE を import）・数字は lib/lab/9983.ts の Sourced から出典と時点つき
 //  - 締め: ふつうの一文と1つの動作
 //  - 「全員に同じものを同じ順で」: localStorage／sessionStorage／document.cookie／useSearchParams が無く、fetch は /api/entry/examples の1本
 //  - 読み口 app/api/entry/examples/route.ts の外形（S2 から変えない）
@@ -43,6 +44,7 @@ import { LAB_9983, fyLabel } from '../lib/lab/9983'
 import { FIXED_COMPANY_NOTE } from '../lib/lab/fixed-note'
 import { formatSignedPercent } from '../lib/lab/money'
 import { signWord } from '../lib/lab/display'
+import { SHOW_LAB_9983 } from '../lib/features'
 
 let passed = 0
 let failed = 0
@@ -147,14 +149,19 @@ function navLabel(href: string): string {
   if (!m) throw new Error(`navLabel: ${href} が NAV に無い`)
   return m[1]
 }
-/** 段の説明文（hint）も NAV から読む（navLabel と同じ理由で import しない） */
-function navHint(href: string): string {
+/** 路が NAV にあるか（投げずに真偽で返す。段から外した /study が NAV に無いことを見るため） */
+function navHas(href: string): boolean {
   const src = stripComments(read('components/SiteNav.tsx'))
   const body = src.slice(src.indexOf('export const NAV = ['), src.indexOf('] as const'))
-  const m = new RegExp(`\\{ href: '${href}',\\s+label: '[^']+',\\s+hint: '([^']+)'`).exec(body)
-  if (!m) throw new Error(`navHint: ${href} が NAV に無い`)
-  return m[1]
+  return body.includes(`{ href: '${href}',`)
 }
+/** 段から外した「学ぶ」の定義（SiteNav の STUDY_STAGE。2026-11-12 S-L2）も読むだけ（import しない理由は navLabel と同じ） */
+const STUDY = (() => {
+  const src = stripComments(read('components/SiteNav.tsx'))
+  const m = /export const STUDY_STAGE = \{ href: '([^']+)', label: '([^']+)', hint: '([^']+)' \} as const/.exec(src)
+  if (!m) throw new Error('STUDY_STAGE が components/SiteNav.tsx に無い')
+  return { href: m[1], label: m[2], hint: m[3] }
+})()
 const PICK_NOTE = '判断日が古い順に、値上がりした例と値下がりした例を1件ずつ。成績のよい判断を選んでいるのではありません。'
 const LINE_NOTE = '画面の例です。線は実際の株価から引き、無いときは出しません。'
 
@@ -166,8 +173,11 @@ const stStudy = between(page, 'data-stage="study"', '</li>')
 const stCompare = between(page, 'data-stage="compare"', '</li>')
 const stWrite = between(page, 'data-stage="write"', '</li>')
 const stReview = between(page, 'data-stage="review"', '</li>')
-/** 段の鍵 → 路（見出しと主張は路から引く） */
-const STAGES = [['study', '/study', stStudy], ['compare', '/learn', stCompare], ['write', '/trade', stWrite], ['review', '/review', stReview]] as const
+/** 段の鍵 → 路（見出しと主張は路から引く）。ナビの NAV と同じ3段・同じ順（2026-11-12 S-L2。学ぶは段から外したのでここに入れない） */
+const STAGES = [['write', '/trade', stWrite], ['compare', '/learn', stCompare], ['review', '/review', stReview]] as const
+/** 学ぶ節（{SHOW_LAB_9983 && ( の内側）と、それを除いたページ（＝いま描画される段だけ） */
+const studyGate = /\{SHOW_LAB_9983 && \(([\s\S]*?)<\/li>\s*\)\}/.exec(page)
+const pageWithoutStudy = studyGate ? page.replace(studyGate[0], '') : page
 const entry = fragments + '\n' + demo
 const screen = page + '\n' + layout + '\n' + entry + '\n' + card
 const homeCssBlocks = cssBlocks(homeCss)
@@ -206,11 +216,12 @@ check('トップ・layout・断片・カード: 急かす語（今だけ／先�
 check('トップ・断片: 採点の語（採点／点数／合格／診断／アドバイス／助言／相談）が無い（良し悪しを判定しない）', !/採点|点数|合格|診断|アドバイス|助言|相談/.test(page + entry))
 {
   // AI 出力向けの禁止語も画面の文言に無い。注記の打消し（「推奨するものではありません」）だけ例外
-  // 2026-10-25: 学ぶ節で描画される文字列（1社固定の断り・hintOf('/study')・出典の文字・期の呼び名）も照合する（page の中では式なので文字列に出てこない）
-  const studyRendered = [FIXED_COMPANY_NOTE, navHint('/study'), LAB_9983.netProfit.yoy?.source.label ?? '', LAB_9983.price.changePct.source.label, fyLabel(LAB_9983.company.latestFy)].join('\n')
+  // 2026-10-25: 学ぶ節で描画される文字列（1社固定の断り・説明文・出典の文字・期の呼び名）も照合する（page の中では式なので文字列に出てこない）。
+  // 2026-11-12 S-L2 で学ぶ節は描画しなくなった（SHOW_LAB_9983 = false）が、戻す日に備えて照合は続ける。説明文は NAV ではなく STUDY_STAGE.hint から
+  const studyRendered = [FIXED_COMPANY_NOTE, STUDY.hint, LAB_9983.netProfit.yoy?.source.label ?? '', LAB_9983.price.changePct.source.label, fyLabel(LAB_9983.company.latestFy)].join('\n')
   const copy = (page + '\n' + entry + '\n' + card + '\n' + studyRendered).split('推奨するものではありません').join('')
   const hits = forbiddenWordsIn(copy, FORBIDDEN_IN_OUTPUT)
-  check('トップ・断片・カード・学ぶ節の描画文字列（FIXED_COMPANY_NOTE・hintOf(/study)・出典）: FORBIDDEN_IN_OUTPUT の語が画面の文言に無い（打消しの注記を除く）', hits.length === 0 && studyRendered.includes('この会社を勧めるものではありません'), hits.join(' / '))
+  check('トップ・断片・カード・学ぶ節の描画文字列（FIXED_COMPANY_NOTE・STUDY_STAGE.hint・出典）: FORBIDDEN_IN_OUTPUT の語が画面の文言に無い（打消しの注記を除く）', hits.length === 0 && studyRendered.includes('この会社を勧めるものではありません'), hits.join(' / '))
 }
 check('トップ・断片: AI推論を走らせない（/api/ai-session/[id]/tick・/api/analyze を呼ばない）', !/\/tick|\/api\/analyze|anthropic/i.test(page + entry))
 check('架空の判断・銘柄を書いていない（AAPL 等のティッカーの直書きがページ・断片に無い）', !/['"](?:AAPL|MSFT|NVDA|TSLA|AMZN|7203\.T|9984\.T)['"]/.test(page + entry))
@@ -258,10 +269,12 @@ check('ヒーロー: 768px 以上は実演パネルの面が表示中の層の�
 check('ヒーロー: 実演パネル <DemoPanel onDraft={setDraft} /> が s.heroPanel の中・入場 s.rise・影は shadow-float クラス（s.heroAside の中）',
   /<div className=\{s\.heroAside\}>\s*<div className=\{`\$\{s\.heroPanel\} \$\{s\.rise\} shadow-float`\} style=\{idx\(3\)\}>\s*<DemoPanel onDraft=\{setDraft\} \/>/.test(hero))
 {
-  const h2s = [...page.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map(m => m[1].trim())
-  check("ヒーローより下に h1 が無く、h2 は段ごとに1つ（4つ）で中身は {labelOf('/study')}・{labelOf('/learn')}・{labelOf('/trade')}・{labelOf('/review')} がこの順",
+  // 2026-11-12 S-L2: 描画される h2 は3段の3つ（学ぶ節の h2 は {SHOW_LAB_9983 && ( の内側に1つ残るだけ）
+  const h2s = [...pageWithoutStudy.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map(m => m[1].trim())
+  const studyH2s = studyGate ? [...studyGate[1].matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map(m => m[1].trim()) : []
+  check("ヒーローより下に h1 が無く、h2 は段ごとに1つ（3つ）で中身は {labelOf('/trade')}・{labelOf('/learn')}・{labelOf('/review')} がこの順。学ぶ節の h2（{STUDY_STAGE.label}）は {SHOW_LAB_9983 && ( の内側に1つだけ",
     count(page.slice(page.indexOf('<ol className={s.stages}')), '<h1') === 0
-    && h2s.join(',') === "{labelOf('/study')},{labelOf('/learn')},{labelOf('/trade')},{labelOf('/review')}", h2s.join(' / '))
+    && h2s.join(',') === "{labelOf('/trade')},{labelOf('/learn')},{labelOf('/review')}" && studyH2s.join(',') === '{STUDY_STAGE.label}', `${h2s.join(' / ')}／学ぶ節: ${studyH2s.join(' / ')}`)
 }
 check('L2 の節見出し（「与えて、返ってくる」「同じ1件が、こう変わる」）と順序の語の h3（まず／つぎに／そして）が残っていない',
   !page.includes('与えて、返ってくる') && !page.includes('同じ1件が、こう変わる') && !/<h3/.test(page))
@@ -302,28 +315,42 @@ check('DemoPanel: 時刻・乱数で中身を変えない（Date.now／Math.rand
 check('断片: 訪問者の文があるかは isTyped（空欄だけ・記入例のままは false）。画面に出すメモは memoToShow', fragments.includes('export function isTyped(draft: Memo | null): boolean') && fragments.includes('return filled && !same') && fragments.includes('return isTyped(draft) ? (draft as Memo) : EXAMPLE_MEMO'))
 check('home.module.css: 隠れている層は visibility: hidden（読み上げ・焦点・inspect の計測から外れる）', /\.layer \{[^}]*visibility: hidden/.test(homeCss) && /\.layer\[data-on\] \{[^}]*visibility: visible/.test(homeCss))
 
-console.log('■ 4段（学ぶ → くらべる → 書く → 振り返り。<ol>・番号の文字なし・見出しは路から引く）')
-check('4段は <ol className={s.stages}>（順序は要素で持つ）・data-stage が study → compare → write → review の順',
-  stagesList.length > 0 && [...page.matchAll(/data-stage="(\w+)"/g)].map(m => m[1]).join(',') === 'study,compare,write,review')
-check('home.module.css: 4段の <ol> は list-style: none（番号の記号を出さない）・節の間は --gap-section', /\.stages \{[^}]*list-style: none/.test(homeCss) && homeCss.includes('.section { margin-top: var(--gap-section); }'))
+console.log('■ 3段（書く → くらべる → 振り返り＝ナビと同じ順。<ol>・番号の文字なし・見出しは路から引く。2026-11-12 S-L2）')
+check('3段は <ol className={s.stages}>（順序は要素で持つ）・描画される data-stage が write → compare → review の順（ナビの NAV と同じ）・aria-label は「このサイトの3つの段」',
+  stagesList.length > 0 && [...pageWithoutStudy.matchAll(/data-stage="(\w+)"/g)].map(m => m[1]).join(',') === 'write,compare,review'
+  && page.includes('<ol className={s.stages} aria-label="このサイトの3つの段">'), [...pageWithoutStudy.matchAll(/data-stage="(\w+)"/g)].map(m => m[1]).join(','))
+check('3段の並びは NAV の並びそのもの（/trade → /learn → /review。段の鍵の路が NAV と同じ順に並ぶ）', (() => {
+  const src = stripComments(read('components/SiteNav.tsx'))
+  const body = src.slice(src.indexOf('export const NAV = ['), src.indexOf('] as const'))
+  const navOrder = [...body.matchAll(/\{ href: '([^']+)',/g)].map(m => m[1])
+  return JSON.stringify(navOrder) === JSON.stringify(STAGES.map(([, href]) => href))
+})())
+check('学ぶ（data-stage="study"）は {SHOW_LAB_9983 && ( の内側にだけあり、いまは描画しない（SHOW_LAB_9983 = false・2026-11-07 オーナー決定 D5）。/study は NAV に無い',
+  studyGate != null && count(page, 'data-stage="study"') === 1 && studyGate[1].includes('data-stage="study"') && SHOW_LAB_9983 === false && !navHas('/study'),
+  `SHOW_LAB_9983=${SHOW_LAB_9983}／NAV に /study=${navHas('/study')}`)
+check('home.module.css: 段の <ol> は list-style: none（番号の記号を出さない）・節の間は --gap-section', /\.stages \{[^}]*list-style: none/.test(homeCss) && homeCss.includes('.section { margin-top: var(--gap-section); }'))
 check('各段は見出し（h2・labelOf）→ 主張（s.lead・hintOf）の順で開く（同じ路から引く）',
   STAGES.every(([key, href, st]) => st.includes(`<h2 id="${key}-heading" className={s.h2}>{labelOf('${href}')}</h2>`) && st.includes(`<p className={s.lead}>{hintOf('${href}')}</p>`)
     && st.indexOf('<h2') < st.indexOf('{hintOf(')), STAGES.filter(([, , st]) => st.length === 0).map(([k]) => k).join(','))
-check('段の呼び名は NAV と一致（学ぶ／くらべる／書く／振り返り）・トップで NAV を添字で読まない', navLabel('/study') === '学ぶ' && navLabel('/learn') === 'くらべる' && navLabel('/trade') === '書く' && navLabel('/review') === '振り返り' && !/NAV\[/.test(page))
+check('段の呼び名は NAV と一致（書く／くらべる／振り返り）・段から外した学ぶは STUDY_STAGE（「学ぶ」）・トップで NAV を添字で読まない', navLabel('/trade') === '書く' && navLabel('/learn') === 'くらべる' && navLabel('/review') === '振り返り' && STUDY.href === '/study' && STUDY.label === '学ぶ' && !/NAV\[/.test(page))
 check('home.module.css: 1200px 以上は各段が「左に文 440px・右に断片 600px まで」（文は常に左＝.stageText が列1・.stageBody が列2）',
   /\.stage \{\s*grid-template-columns: minmax\(0, 440px\) minmax\(0, 600px\);/.test(between(homeCss, '@media (min-width: 1200px) {\n  .stage {', '}')) && homeCss.includes('.stageText { grid-column: 1; }') && homeCss.includes('.stageBody { grid-column: 2; }')
   && /\.stageText \{[^}]*max-width: var\(--col-text\)/.test(homeCss) && /\.stageBody \{[^}]*max-width: var\(--col-wide\)/.test(homeCss) && homeCss.includes('--col-text: 560px;') && homeCss.includes('--col-wide: 760px;'))
 
-console.log('■ 学ぶ（1社固定の題材。数字は lib/lab/9983.ts の Sourced から）')
+console.log('■ 学ぶ（段から外した・描画しない。コードは残す。1社固定の題材。数字は lib/lab/9983.ts の Sourced から）')
 {
-  const gated = /\{SHOW_LAB_9983 && \(([\s\S]*?)<\/li>\s*\)\}/.exec(page)
+  const gated = studyGate
   check('学ぶ: 節ごと {SHOW_LAB_9983 && ( の内側（false なら <li> ごと消える）・/study へのリンクも内側の1本だけ',
     gated != null && /^\s*<li className=\{`\$\{s\.section\} \$\{s\.stage\}`\} data-stage="study"/.test(gated[1]) && count(page, '"/study"') === 1 && count(gated[1], '"/study"') === 1
     && page.includes("import { SHOW_AI_WATCH, SHOW_LAB_9983 } from '@/lib/features'"))
+  // 2026-11-12 S-L2: /study は NAV に無いので labelOf('/study') は型で通らない。呼び名・説明文・リンクの文字は SiteNav の STUDY_STAGE から
+  check('学ぶ: 呼び名・説明文は STUDY_STAGE.label／STUDY_STAGE.hint（labelOf / hintOf の /study を使わない・文字列で書き直さない）・「学ぶを開く →」も STUDY_STAGE.label',
+    gated != null && gated[1].includes('<p className={s.lead}>{STUDY_STAGE.hint}</p>') && gated[1].includes('<Link href="/study" className={s.textLink}>{STUDY_STAGE.label}を開く →</Link>')
+    && !/(?:labelOf|hintOf)\('\/study'\)/.test(page) && page.includes("import { STUDY_STAGE, hintOf, labelOf } from '@/components/SiteNav'") && !gated[1].includes('>学ぶ<'))
 }
 check('学ぶ: 1社固定の断りは /study と同じ定数 FIXED_COMPANY_NOTE を lib/lab/fixed-note.ts から import（文字列で書き直さない。app/study/client.tsx を import しない＝/study の部品をホームの JS に入れない）・h2 の直下・data-ui の外',
   page.includes("import { FIXED_COMPANY_NOTE } from '@/lib/lab/fixed-note'") && !page.includes('@/app/study/client')
-  && /<h2 id="study-heading" className=\{s\.h2\}>\{labelOf\('\/study'\)\}<\/h2>\s*<p className=\{s\.fixedNote\}>\{FIXED_COMPANY_NOTE\}<\/p>/.test(stStudy)
+  && /<h2 id="study-heading" className=\{s\.h2\}>\{STUDY_STAGE\.label\}<\/h2>\s*<p className=\{s\.fixedNote\}>\{FIXED_COMPANY_NOTE\}<\/p>/.test(stStudy)
   && !page.includes('この会社を勧めるものではありません') && stStudy.indexOf('{FIXED_COMPANY_NOTE}') < stStudy.indexOf('data-ui'))
 check('home.module.css: 1社固定の断り（.fixedNote）は本文と同じ 17px・--ink（/study の「リードと同じ大きさ・薄くしない」に寄せる。畳まない・薄めない）',
   /\.fixedNote \{[^}]*font-size: var\(--step-body\);[^}]*color: var\(--ink\);/.test(homeCss) && homeCss.includes('--step-body: 17px;') && !/\.fixedNote \{[^}]*opacity/.test(homeCss))
@@ -471,7 +498,7 @@ check('④ グラデーションを落とす: layout のにじみ（radial-gradi
 check('⑤ すりガラスを使わない: backdrop-blur／backdrop-filter が無い', !/backdrop-blur|backdrop-filter/.test(page + entry + homeCss + layout))
 check('⑥ 影は実演パネルの1か所だけ: page に shadow-float が1回（ヒーローの s.heroPanel の上）・ほかの shadow が page に無い。断片・layout・home.module.css に shadow が無い（var(--shadow-float) は :root に無く効かないので CSS に書かない）',
   count(page, 'shadow-float') === 1 && count(page, /shadow/g) === 1 && hero.includes('${s.heroPanel} ${s.rise} shadow-float') && !/shadow/.test(entry + homeCss + layout))
-check('⑦ 見出しは2行以内: h1 は <br /> で2行に固定・h2 は段の呼び名（4字以内）', count(h1, '<br />') === 1 && ['/study', '/learn', '/trade', '/review'].every(h => navLabel(h).length <= 4))
+check('⑦ 見出しは2行以内: h1 は <br /> で2行に固定・h2 は段の呼び名（4字以内。段から外した学ぶの STUDY_STAGE.label も）', count(h1, '<br />') === 1 && ['/trade', '/learn', '/review'].every(h => navLabel(h).length <= 4) && STUDY.label.length <= 4)
 check('R1: rgb(45 212 191 の直値（明るい青緑）が page・layout・断片に無い（にじみごと撤去）', !/rgb\(45[ _]212[ _]191/.test(screen) && !/#2DD4BF/i.test(homeCss))
 check('R4: infinite が無い（page・layout・断片・home.module.css・globals.css）', !/infinite/.test(screen) && !/infinite/.test(homeCss) && !/infinite/.test(css))
 check('home.module.css: 色はトークン（var(--…)）だけ・直値の色が無い', !/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(homeCss))
@@ -547,7 +574,8 @@ check('home.module.css: すべての操作部に押下・ホバー・焦点の�
   homeCss.includes('.button:active { transform: scale(0.97); }') && /@media \(hover: hover\) and \(pointer: fine\) \{\s*\.button:hover \{ background: var\(--brand-strong\); \}/.test(homeCss) && /\.textLink:focus-visible,[\s\S]*?outline: 2px solid var\(--focus\)/.test(homeCss))
 {
   const uis = dataUiElements(page)
-  check('トップ: data-ui の断片は page に5つ（学ぶ1・くらべる1・書く1・振り返り2）＋DemoPanel に1つで、どれも h1／h2 を包まない',
+  // 2026-11-12 S-L2: 学ぶ1 は {SHOW_LAB_9983 && ( の内側に残るだけで、いまは描画されない（描画されるのは4つ）
+  check('トップ: data-ui の断片は page に5つ（学ぶ1（描画しない）・書く1・くらべる1・振り返り2）＋DemoPanel に1つで、どれも h1／h2 を包まない',
     uis.length === 5 && count(demo, 'data-ui') === 1 && count(stStudy, 'data-ui') === 1 && count(stCompare, 'data-ui') === 1 && count(stWrite, 'data-ui') === 1 && count(stReview, 'data-ui') === 2
     && uis.every(u => !/<h[12]/.test(u)), `page の data-ui ${uis.length} 個`)
 }

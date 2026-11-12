@@ -21,15 +21,19 @@ export const SHOW_AI_WATCH: boolean = false
 /** /study「学ぶ」（ファーストリテイリング1社・手入力の実データ・添削）を出すか。2026-10-09 S-A で隠しページ /lab/9983 として作り、
  *  2026-10-19 オーナー決定（S-L1a・DECISIONS 同日）で住所を /study に移して**公開**した。定数名は当時のまま（改名は別スライス・NEXT-STEPS.md）。
  *
- *  公開に変えたので、隠していた3つの仕掛けを外した:
+ *  **2026-11-12 から false（全面非表示）**: 2026-11-07 オーナー決定（DECISIONS 同日 D5「『学ぶ』は段から消すが、作ったものは残して
+ *  見せないだけ」）を S-L2 で実施した。ナビは3段（書く → くらべる → 振り返り）。app/study/**・components/lab/**・lib/lab/** は消していない。
+ *
+ *  公開していたときに外した3つの仕掛け（戻すときもこの形のまま。noindex は付けない＝公開か全面非表示かの二択）:
  *   - app/study/page.tsx の `metadata.robots` を書かない（＝既定の index, follow。noindex を外した）
- *   - app/sitemap.ts の PUBLIC_PATHS にこの定数と連動で /study を載せた
- *   - 入口はナビ（components/SiteNav.tsx の NAV・4段の1段目。S-L1b）。それ以外から /study へリンクしない
- *  **全面非表示に戻すときは3点セット**（2026-10-20 レビュー W2。この定数だけ倒すと、ナビの1段目が 404 を指したまま
- *  全ページに残る＝利用者が必ず踏む壊れた入口になる。`NAV` は /study を無条件に載せているため）:
- *   ① この定数を false にする（app/study/page.tsx が notFound() で 404・app/sitemap.ts からも消える）
- *   ② components/SiteNav.tsx の `NAV` から1段目（学ぶ・/study）を外す（3段に戻す）
- *   ③ 検査の期待値を3段に戻す: scripts/check-features.ts と check-theme.ts の `NAV_FIXED`、
+ *   - app/sitemap.ts の PUBLIC_PATHS にこの定数と連動で /study を載せる（false のいまは載らない）
+ *   - 入口はナビ（components/SiteNav.tsx の NAV）とホームの学ぶ節（{SHOW_LAB_9983 && ( の内側）だけ。それ以外から /study へリンクしない
+ *  **出す／隠すは3点セット**（2026-10-20 レビュー W2。この定数だけ倒すと、ナビの段が 404 を指したまま
+ *  全ページに残る＝利用者が必ず踏む壊れた入口になる。`NAV` は中の路を無条件に載せているため）:
+ *   ① この定数を切り替える（false なら app/study/page.tsx が notFound() で 404・app/sitemap.ts からも消える）
+ *   ② components/SiteNav.tsx の `NAV` に学ぶ（/study）を入れる／外す。外している間の定義は同じファイルの `STUDY_STAGE`（2026-11-12 は外した）。
+ *      あわせてホーム app/(night)/page.tsx の段の `<ol>` の aria-label「このサイトの3つの段」も段の数に合わせる（戻すなら「4つの段」）
+ *   ③ 検査の期待値をそろえる: scripts/check-features.ts と check-theme.ts の `NAV_FIXED`・下部ナビの列数、check-entry.ts の段の並びと aria-label、
  *      check-lab-9983.ts (e) の `ALLOWED_LINKERS`・「NAV の1段目」・(g) の `SHOW_LAB_9983 === true`
  *  ①だけやると check-features.ts の「SHOW_LAB_9983 と NAV の /study が一致」が落ちて気づける。
  *
@@ -38,11 +42,11 @@ export const SHOW_AI_WATCH: boolean = false
  *  その中間＝「ログインした人にだけ見せる」形を作らない。**この定数の右辺や、この定数と組み合わせる条件に
  *  session / user / cookies / headers / auth を入れない**。
  *  型を boolean と明示する理由は SHOW_INVESTOR_MODELS と同じ。検査: scripts/check-lab-9983.ts (e)(g)・check-features.ts。 */
-export const SHOW_LAB_9983: boolean = true
+export const SHOW_LAB_9983: boolean = false
 
 /** /study の添削 §3「計算の確かめと、確認したいこと」に AI（Anthropic API）を使うか。S-B で使う。いまは経路そのものが無い。
  *  /privacy と /terms を公開する前に true にしない（個人情報保護法28条・DECISIONS 2026-10-09 の不変条件。これは絶対）。
- *  画面を公開した（SHOW_LAB_9983 = true・2026-10-19）ことはこの線を動かさない。true でも ANTHROPIC_API_KEY と
+ *  画面を公開した（SHOW_LAB_9983 = true・2026-10-19。2026-11-12 から false）ことはこの線を動かさない。true でも ANTHROPIC_API_KEY と
  *  /privacy・/terms の実在が揃わなければ 503 にする（S-B の guard）。 */
 export const LAB_CRITIQUE_AI: boolean = false
 

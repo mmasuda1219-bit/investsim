@@ -11,9 +11,9 @@ import { SHOW_AI_WATCH, SHOW_LAB_9983 } from '@/lib/features'
  * その中間＝「ログインした人にだけ見せる」形は作らない（同指針「会員登録等を行わないと投資情報等を購入・利用できない…場合には
  * 登録が必要」）。どちらの規則も scripts/check-watch-reachable.ts が同じ定数を読んで見る。
  *
- * `/study`（「学ぶ」・4段の1段目）も同じ**二択**の作法で SHOW_LAB_9983 に連動する（2026-10-19 S-L1a・DECISIONS 同日）。
+ * `/study`（「学ぶ」・2026-10-19〜11-12 は4段の1段目。いまは段から外した）も同じ**二択**の作法で SHOW_LAB_9983 に連動する（2026-10-19 S-L1a・DECISIONS 同日）。
  * 2026-10-09 に隠しページ /lab/9983 として作ったときは「noindex・sitemap に載せない」だったが、公開に変えたので載せる。
- * false に戻すと画面が 404 になるので、ここからも消える。
+ * false に戻すと画面が 404 になるので、ここからも消える（2026-11-12 S-L2 から false＝いまは載らない。2026-11-07 オーナー決定 D5）。
  *
  * このファイルは普段は変更禁止（check-primary-sources.ts・check-review-record.ts が存在を見る）。
  * 2026-10-19 に /study を足すため scripts/check-lab-9983.ts (f) の凍結一覧から外した（next.config.ts は凍結のまま）。

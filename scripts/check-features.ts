@@ -74,7 +74,7 @@ check('lib/features.ts: SHOW_LAB_9983・LAB_CRITIQUE_AI・LAB_SIGN_COLOR を exp
   check(`LAB_CRITIQUE_AI は /privacy・/terms が${legalPagesExist ? 'ある' : '無い'}ので ${legalPagesExist ? 'true でもよい' : 'false でなければならない'}`, legalPagesExist || LAB_CRITIQUE_AI === false)
   // 2026-10-09 オーナーの2度目の要望: /study でのみ色を使う（既定 true）。他の画面には広げない（DESIGN.md §4 P8 はそのまま）
   check('LAB_SIGN_COLOR は boolean（true ＝ /study だけ色を使う。false にすれば無彩色に戻る）', typeof LAB_SIGN_COLOR === 'boolean')
-  console.log(`  情報: SHOW_LAB_9983 = ${SHOW_LAB_9983}（${SHOW_LAB_9983 ? '/study を公開している（検索に載せる・sitemap にある・ナビの1段目から入る）' : '/study は 404（全面非表示）'}）／LAB_CRITIQUE_AI = ${LAB_CRITIQUE_AI}／LAB_SIGN_COLOR = ${LAB_SIGN_COLOR}`)
+  console.log(`  情報: SHOW_LAB_9983 = ${SHOW_LAB_9983}（${SHOW_LAB_9983 ? '/study を公開している（検索に載せる・sitemap にある・ナビの段から入る）' : '/study は 404（全面非表示）'}）／LAB_CRITIQUE_AI = ${LAB_CRITIQUE_AI}／LAB_SIGN_COLOR = ${LAB_SIGN_COLOR}`)
 }
 
 console.log('■ 画面の3か所が同じ定数で出し分けている')
@@ -149,11 +149,13 @@ const navBody = nav.slice(nav.indexOf('export const NAV = ['), nav.indexOf('] as
 const entries = [...navBody.matchAll(/\{ href: '([^']+)',\s+label: '([^']+)',\s+hint: '([^']*)' \}/g)].map(m => ({ href: m[1], label: m[2], hint: m[3] }))
 // 2026-10-19 オーナー決定（S-L1b・DECISIONS 同日）: 3段「書く→くらべる→読み返す」から**4段**へ。
 // 1段目に「学ぶ」（/study）が入り、「読み返す」の段の呼び名を「振り返り」に変えた（画面の中の動詞「読み返す」は残す）。
+// 2026-11-07 オーナー決定（DECISIONS 同日 D5・S-L2 を 2026-11-12 に実施）: 「学ぶ」を段から外し**3段**「書く→くらべる→振り返り」へ。
+// 作ったものは消さず見せないだけ（SHOW_LAB_9983=false・段の定義は SiteNav の STUDY_STAGE に退避）。呼び名「振り返り」はそのまま。
 // /watch は段に置かない（フッターの常設リンクから到達。そちらは scripts/check-watch-reachable.ts が見る）
-const NAV_FIXED = [['/study', '学ぶ'], ['/learn', 'くらべる'], ['/trade', '書く'], ['/review', '振り返り']]
-check('NAV: href・label・順序が不変（原則12・4段: 学ぶ→くらべる→書く→振り返り）', JSON.stringify(entries.map(e => [e.href, e.label])) === JSON.stringify(NAV_FIXED), JSON.stringify(entries.map(e => [e.href, e.label])))
-check(SHOW_INVESTOR_MODELS ? 'NAV: hint は4本とも空でない' : 'NAV: 隠している間は hint に「名人」「投資家」を出さない（無いものを約束しない）',
-  entries.length === 4 && entries.every(e => e.hint.length > 0) && (SHOW_INVESTOR_MODELS || entries.every(e => !/名人|投資家/.test(e.hint))),
+const NAV_FIXED = [['/trade', '書く'], ['/learn', 'くらべる'], ['/review', '振り返り']]
+check('NAV: href・label・順序が不変（原則12・3段: 書く→くらべる→振り返り）', JSON.stringify(entries.map(e => [e.href, e.label])) === JSON.stringify(NAV_FIXED), JSON.stringify(entries.map(e => [e.href, e.label])))
+check(SHOW_INVESTOR_MODELS ? 'NAV: hint は3本とも空でない' : 'NAV: 隠している間は hint に「名人」「投資家」を出さない（無いものを約束しない）',
+  entries.length === 3 && entries.every(e => e.hint.length > 0) && (SHOW_INVESTOR_MODELS || entries.every(e => !/名人|投資家/.test(e.hint))),
   entries.map(e => e.hint).join(' / '))
 // 2026-10-19: 呼び名・説明文は**路で引く**（labelOf / hintOf）。添字（NAV[0] など）で読むと並びを変えた日に文が黙って嘘になる
 check('SiteNav: labelOf(href)・hintOf(href) を export していて、見つからない路では投げる（綴り間違いを空文字にしない）',
@@ -168,8 +170,23 @@ check('SiteNav: labelOf(href)・hintOf(href) を export していて、見つか
   }
   check('app/・components/・lib/ に NAV の添字参照・持ち出し（NAV[0]／NAV.at()／= NAV）が無い（路で引く＝labelOf / hintOf）', indexUsers.length === 0, indexUsers.join(', '))
   // 2026-10-20 レビュー W2: この定数と NAV の1段目は**必ず一緒に倒す**（片方だけだと 404 を指す段が残る）
-  check('SHOW_LAB_9983 と NAV の /study が一致（フラグを倒すときはナビの1段目も外す。3点セットは lib/features.ts の注釈）',
+  check('SHOW_LAB_9983 と NAV の /study が一致（フラグを倒すときはナビの段も外す。3点セットは lib/features.ts の注釈）',
     SHOW_LAB_9983 === entries.some(e => e.href === '/study'), `SHOW_LAB_9983=${SHOW_LAB_9983} / NAV に /study=${entries.some(e => e.href === '/study')}`)
+  // 2026-11-12 S-L2: 段から外した「学ぶ」の定義は消さずに STUDY_STAGE へ退避した（戻す日に呼び名と説明文を作り直さない）。
+  // NAV の外にあること・ホーム以外が読まないこと・ホームでも {SHOW_LAB_9983 && ( の内側だけで読むことを見る
+  {
+    const study = /export const STUDY_STAGE = \{ href: '([^']+)', label: '([^']+)', hint: '([^']+)' \} as const/.exec(nav)
+    check("SiteNav: 段から外した「学ぶ」は STUDY_STAGE（href '/study'・label '学ぶ'・hint あり）として NAV の外に残っている",
+      study != null && study[1] === '/study' && study[2] === '学ぶ' && study[3].length > 0 && nav.indexOf('export const STUDY_STAGE') > nav.indexOf('] as const'), study ? study.slice(1).join(' / ') : '見つからない')
+    const studyUsers = [...walkTs('app'), ...walkTs('components'), ...walkTs('lib')]
+      .filter(f => f !== 'components/SiteNav.tsx' && /\bSTUDY_STAGE\b/.test(stripTsComments(read(f))))
+    check('STUDY_STAGE を読むのはホーム（app/(night)/page.tsx）だけ', JSON.stringify(studyUsers) === JSON.stringify(['app/(night)/page.tsx']), studyUsers.join(', '))
+    const home = stripTsComments(read('app/(night)/page.tsx'))
+    const gated = /\{SHOW_LAB_9983 && \(([\s\S]*?)<\/li>\s*\)\}/.exec(home)
+    const outside = gated ? home.replace(gated[0], '') : home
+    check('ホーム: STUDY_STAGE の呼び名・説明文は {SHOW_LAB_9983 && ( の内側だけで読む（import の行を除いて外側に出てこない）',
+      gated != null && /STUDY_STAGE\.label/.test(gated[1]) && /STUDY_STAGE\.hint/.test(gated[1]) && !/STUDY_STAGE\./.test(outside))
+  }
   // 2026-10-20 レビュー W5 の暫定措置: labelOf / hintOf は 'use client' の SiteNav から export されている。
   // サーバ側（'use client' の無いファイル）から呼ぶとクライアント境界を跨ぐので、当面は禁じて気づけるようにする。
   // 恒久解は lib/nav.ts への切り出し（NEXT-STEPS.md）

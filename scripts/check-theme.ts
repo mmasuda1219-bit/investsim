@@ -298,11 +298,13 @@ function navChecks() {
   const navBody = navSrc.slice(navSrc.indexOf('export const NAV = ['), navSrc.indexOf('] as const'))
   const navEntries = [...navBody.matchAll(/\{ href: '([^']+)',\s+label: '([^']+)',\s+hint: '[^']*' \}/g)].map(m => [m[1], m[2]])
   // 2026-10-19 オーナー決定（S-L1b）: 3段から**4段**へ（1段目に「学ぶ」・「読み返す」の段の呼び名を「振り返り」に）。
+  // 2026-11-07 オーナー決定（D5・S-L2 を 2026-11-12 に実施）: 「学ぶ」を段から外して**3段**「書く→くらべる→振り返り」へ
+  // （作ったものは消さず SHOW_LAB_9983=false で見せないだけ。段の定義は SiteNav の STUDY_STAGE に退避＝NAV の外なのでここでは数えない）。
   // /watch は段に置かない（フッターの常設リンク。scripts/check-watch-reachable.ts）
-  const NAV_FIXED = [['/study', '学ぶ'], ['/learn', 'くらべる'], ['/trade', '書く'], ['/review', '振り返り']]
-  check('SiteNav: NAV の href・label・順序が変わっていない（原則12・4段。hint の文言は固定しない）', JSON.stringify(navEntries) === JSON.stringify(NAV_FIXED) && nav.includes('] as const'), JSON.stringify(navEntries))
-  // 段の番号は 2026-10-19 に全廃（DESIGN.md §6-7・§10-00）。下部ナビは4列で、番号の span を描かない
-  check('SiteNav: 下部ナビは grid-cols-4・段の番号（{i + 1}）を描かない', navSrc.includes('grid grid-cols-4') && !navSrc.includes('grid-cols-3') && !/\{i \+ 1\}/.test(navSrc))
+  const NAV_FIXED = [['/trade', '書く'], ['/learn', 'くらべる'], ['/review', '振り返り']]
+  check('SiteNav: NAV の href・label・順序が変わっていない（原則12・3段。hint の文言は固定しない）', JSON.stringify(navEntries) === JSON.stringify(NAV_FIXED) && nav.includes('] as const'), JSON.stringify(navEntries))
+  // 段の番号は 2026-10-19 に全廃（DESIGN.md §6-7・§10-00）。下部ナビは段の数と同じ3列（2026-11-12 から。それまで4列）で、番号の span を描かない
+  check('SiteNav: 下部ナビは grid-cols-3（段の数と同じ）・段の番号（{i + 1}）を描かない', navSrc.includes('grid grid-cols-3') && !navSrc.includes('grid-cols-4') && !/\{i \+ 1\}/.test(navSrc))
 
   const search = stripTsComments(read('components/StockSearch.tsx'))
   check('StockSearch: 既製色の札（bg-red-50/text-red-700/bg-blue-50/text-blue-700）が無い', !/bg-red-50|text-red-700|bg-blue-50|text-blue-700/.test(search))
@@ -332,11 +334,12 @@ function routeChecks() {
   check("page: 'use client' のまま", /^'use client'/.test(page))
   check('page: 旧の --surface の地の塗り（shadow-[0_0_0_100vmax_var(--surface)]）を持たない', !page.includes('var(--surface)]') && !page.includes('shadow-[0_0_0_100vmax_var(--surface)]'))
   // 2026-09-29 S2「プレゼン型ホーム」の目印（詳細は scripts/check-entry.ts・check-answer-examples.ts）。L1 では page.tsx に触らない（構成の作り直しは L2）
-  // 2026-10-25（Steep の様式で作る investsim 版）の目印。構成の詳細は scripts/check-entry.ts（明朝の2行の見出し・4段・見た目の値・法務）
-  check('page: 中身の目印（見出し「買う理由を書いて、残す。」・主ボタン /trade「1件目のメモを書く」・4段の data-stage（study／compare／write／review）と見出し labelOf・AIの実例の選び方・共通部品の免責）',
+  // 2026-10-25（Steep の様式で作る investsim 版）の目印。構成の詳細は scripts/check-entry.ts（明朝の2行の見出し・3段・見た目の値・法務）
+  // 2026-11-12 S-L2: 段は3つ（write／compare／review の順）。学ぶ（data-stage="study"）は段から外し、{SHOW_LAB_9983 && ( の内側に残すだけ（並びの詳細は check-entry.ts）
+  check('page: 中身の目印（見出し「買う理由を書いて、残す。」・主ボタン /trade「1件目のメモを書く」・3段の data-stage（write／compare／review）と見出し labelOf・AIの実例の選び方・共通部品の免責）',
     page.includes('買う理由を書いて、残す。') && page.includes('1件目のメモを書く') && page.includes('href="/trade"')
-      && ['study', 'compare', 'write', 'review'].every(k => page.includes(`data-stage="${k}"`))
-      && ['/study', '/learn', '/trade', '/review'].every(h => page.includes(`{labelOf('${h}')}</h2>`))
+      && ['write', 'compare', 'review'].every(k => page.includes(`data-stage="${k}"`))
+      && ['/trade', '/learn', '/review'].every(h => page.includes(`{labelOf('${h}')}</h2>`))
       && page.includes('判断日が古い順に、値上がりした例と値下がりした例を1件ずつ。') && page.includes('<Disclaimer part="general" />')
       && !page.includes('与えて、返ってくる') && !page.includes('同じ1件が、こう変わる')
       && !page.includes('株を売り買いする前に、その理由を書いて残す場所です。') && !page.includes('このサイトは、3つの画面でできています'))
