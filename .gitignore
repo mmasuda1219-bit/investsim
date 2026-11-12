@@ -58,3 +58,7 @@ data/knowledge.json
 # フェーズAの測定: 走らせるたびに上書きされる出力。記録は evals/critique/baseline-*/ に手で写す
 evals/critique/runs/
 evals/critique/report.md
+
+# 認証の予備コードなど、個人の秘密のファイル（2026-11-12 ルートに置かれていたため）
+github-recovery-codes.txt
+*recovery-codes*
