@@ -51,14 +51,14 @@ const ENTRUSTED: readonly { name: string; task: string; info: string; region: st
     name: 'Supabase, Inc.',
     task: 'データベース・ログインの仕組み',
     info: '2章(1)〜(3)のすべて',
-    region: '【要オーナー確認：Supabase のプロジェクトのリージョン（例: 東京＝日本／米国東部＝アメリカ合衆国）】',
+    region: 'ドイツ連邦共和国（フランクフルト）',
   },
   {
     name: 'Vercel Inc.',
     task: '本サービスの配信と、サーバーでの処理',
     info: '通信の記録、処理の途中で通る情報',
     region:
-      'アメリカ合衆国（サーバーでの処理は、初期設定ではワシントン D.C.）【要オーナー確認：Vercel の Project Settings → Functions → Function Regions】',
+      'アメリカ合衆国（サーバーでの処理は、初期設定ではワシントン D.C.）',
   },
 ]
 
@@ -76,8 +76,8 @@ export default function PrivacyPage() {
       <H2 id="operator">1. 運営者</H2>
       <UL>
         <li>運営者: InvestSim 運営</li>
-        <li>連絡先: 【要オーナー記入：メールアドレス（問い合わせ専用を推奨）】</li>
-        <li>住所: お問い合わせいただければ、遅滞なくお知らせします。【要弁護士確認 E28。掲載する場合は住所をここに書く】</li>
+        <li>連絡先: mmasuda1219@gmail.com</li>
+        <li>住所: お問い合わせいただければ、遅滞なくお知らせします。</li>
       </UL>
 
       <H2>2. 集める情報</H2>
@@ -315,7 +315,7 @@ export default function PrivacyPage() {
           <strong>組織と人の面</strong>: 個人情報を扱うのは運営者だけです。
         </li>
         <li>
-          <strong>物の面</strong>: 管理に使う端末は、運営者以外が使えないように管理しています。【要オーナー確認】
+          <strong>物の面</strong>: 管理に使う端末は、運営者以外が使えないように管理しています。
         </li>
         <li>
           <strong>技術の面</strong>:
@@ -323,7 +323,7 @@ export default function PrivacyPage() {
             <li>あなたの記録が入ったデータベースには、利用者のブラウザから直接さわれない設定にしています。読み書きできるのは本サービスのサーバーだけで、サーバーはログインしている本人の記録だけを扱います。</li>
             <li>通信は暗号化（HTTPS）しています。</li>
             <li>管理用の鍵はサーバーの中だけに置き、画面には出しません。</li>
-            <li>【要オーナー確認：Supabase・Vercel・Google の管理アカウントに2段階認証を設定していれば書く】</li>
+            <li>運営に使うアカウント（Supabase・Vercel・GitHub・Google）には、2段階認証を設定しています。</li>
           </ul>
         </li>
         <li>
