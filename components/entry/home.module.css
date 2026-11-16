@@ -42,7 +42,7 @@
   --radius: 12px;      /* ボタン・小さな面 */
   --radius-face: 16px; /* 断片の面・実演パネル・「書く」節の面 */
   --panel: color-mix(in srgb, var(--bg), var(--ink) 5%);  /* 地より一段沈んだ不透明の面 */
-  --wash: color-mix(in srgb, var(--card), var(--brand) 12%); /* 「書く」節だけの淡い青緑の面（直の色値を書かない） */
+  --wash: color-mix(in srgb, var(--card), var(--brand) 8%); /* 「書く」節だけの淡い面（直の色値を書かない）。2026-11-16 S-D1: 黒の地では 12% だと --muted が 4.37 で不足。8% で 4.91／段差 1.30 */
   --col-text: 560px;  /* 文の列 */
   --col-wide: 760px;  /* 断片の列 */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);

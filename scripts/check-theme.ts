@@ -1,36 +1,45 @@
 // 見た目の土台（トークン・ロゴ・動き）の検査（旧 check-night-theme.ts。S1a・2026-09-25 新設 → SV1a で「:root 一本化」に
-// 反転 → L1・2026-10-12 で「明るい地」に再反転し、名前から night を外した）。
+// 反転 → L1・2026-10-12 で「明るい地」に再反転 → S-D1・2026-11-16 で「黒の地 #000000」に切り替え）。
 //   $env:PATH = "C:\Program Files\nodejs;$env:PATH"; npx tsx scripts/check-theme.ts
 //
-// 見るもの（正は DECISIONS.md 2026-10-12「地を明るい（#F6F8FB）に戻し、2026-09-24 の暗転と 2026-09-25 の SV1a を覆す」と
+// 見るもの（正は DECISIONS.md 2026-11-14「サイト全体を黒の地（#000）に切り替え…」・docs/design/home-2026-11-14/SPEC.md §2-A・§2-D・§2-G、
 // DESIGN.md §5-1・§9）:
-//  - app/globals.css の :root が明るい地の値である（22 トークンが過不足なく・値も一致。別名 5 件・--font-jp・
-//    color-scheme: light 以外の宣言が無い＝トークンの個数を増やしていない。2026-09-24 の不変条件を維持）
-//  - 範囲付きの仕掛けが残っていない: [data-theme="night"] ブロック・`.shadow-float` の上書き・
+//  - app/globals.css の :root が黒の地の値である（22 トークンが過不足なく・値も一致。別名 5 件・--font-jp・
+//    color-scheme: dark 以外の宣言が無い＝トークンの個数を増やしていない。2026-09-24 の不変条件を維持）
+//  - 範囲付きの仕掛けが残っていない: [data-theme] ブロック・`.shadow-float` の上書き・
 //    app/(night)/layout.tsx の data-theme と 100vmax の地の塗り・SiteNav の `/` だけの出し分け（SV1a で撤去したまま）
-//  - @theme inline の登録名 27 件が同じ対応のまま。--shadow-float の生値は明るい地の1枚（黒い影が機能するので白い縁は要らない）
-//  - 暗い地の値（#0A0C10・#EEF1F5・#2DD4BF）が globals.css の注釈の外に残っていない
-//    （#2DD4BF は図の強調点では許す。文字には使わない＝不変条件。L2 でにじみを撤去したので layout にも無い）
+//  - @theme inline の登録名 27 件が同じ対応のまま。--shadow-float の生値は1枚（据え置き）。--radius-card は 20px（S-D1）
+//  - 旧の暗い地（2026-09-24〜10-12: #0A0C10・#EEF1F5・#2DD4BF…）と明るい地（L1: #F6F8FB・#0F766E・#111111…）の値が
+//    globals.css の注釈の外に残っていない（#2DD4BF は図の強調点では許す。文字には使わない＝不変条件）
+//  - 純黒 #000000 を使ってよいのは --bg・--on-brand・--scrim の元の色だけ（SPEC §2-G 7。本文の文字には使わない＝DESIGN §8）。
+//    文字のトークンが #000000 / #FFFFFF でない。手本の注記色 #6E6E73（地の上 4.14）が app/・components/・lib/ に無い（§2-G 5）
+//  - 文字リンクの下線の規則（`:not([aria-current])` を含む2行）が @layer base にある（§2-G 6）
+//  - backdrop-filter / backdrop-blur（すりガラス）が globals.css と app/・components/ に無い（§2-G 12・R11）
 //  - コントラストを実際に計算して閾値を満たす（文字 4.5／輪郭 3.0／区切り線 1.3）。
-//    半透明は #F6F8FB に α合成した実効色に直してから比べる（designer と同じ手順。sRGB 8bit の単純α）。
+//    半透明は地 #000000 に α合成した実効色に直してから比べる（カードの上に重ねる組は #0F0F0F に合成。designer と同じ手順・sRGB 8bit の単純α）。
 //    手順の検算: #1A4787 on #FFFFFF = 9.15 ／ #2566B2 on #FFFFFF = 5.80 ／ #C03535 on #FFFFFF = 5.52 ／
-//    #8A5300 on #FDF3E1 = 5.75（2026-09-11 の記録。地の向きに関係なく毎回走る）。さらに DECISIONS 2026-10-12 の数字
-//    （却下値 2.55・1.11〜1.20・1.75・2.85、採用値 5.26・1.52・5.14・7.13・3.74・5.95、境界 4.59）を同じ手順で再現する
-//  - 向き: --brand-strong は --brand より濃い（明るい地のホバーは「濃く」）／--warning-ink は --brand より濃い
-//    （注意を光らせず、濃い文字として沈める）
-//  - SiteNav.tsx に text-emerald-700 が残っていない（注釈を除く）・全ページで元のロゴ（logo.svg / logo-mark.svg）・
+//    #8A5300 on #FDF3E1 = 5.75（2026-09-11 の記録。地の向きに関係なく毎回走る）。さらに PLAN §4・SPEC §2-A の数字
+//    （却下値 4.14・1.27・1.09、採用値 19.29・8.16・6.44・1.55・1.40・7.57）を同じ手順で再現する
+//  - --surface・--brand-tint を #0F0F0F に重ねた上でも --muted が 4.5 以上（§2-G 8）
+//  - 向き: --brand-strong は --brand より暗く、差が 1.3 以上（黒の地のホバーは白いピルを「少し沈める」。差 1.09 では見えない）／
+//    --on-brand は --brand-strong の上で 4.5 以上／--warning-ink は --brand より輝度が低い（注意を光らせない）
+//  - SiteNav.tsx に text-emerald-700 が残っていない（注釈を除く）・全ページで暗い地用のロゴ（logo-night.svg / logo-mark-night.svg）・
+//    帯は bg-background で境目は 1px の --border（ヘッダーは scrolled のときだけ・下部ナビは常に）・影と backdrop-blur を持たない・
 //    NAV の href・label・順序が変わっていない（hint の文言は固定しない。原則12 が守るのは並び・呼び名・行き先の3つ）
+//  - AuthMenu のログインは文字ボタン（白い塗りを主ボタンと2つにしない）。StockSearch は面 --card＋縁の線（SPEC §2-D 4・5）
 //  - 回り続ける動き（`infinite` と Tailwind の animate-spin / pulse / ping / bounce）が許可リスト（読み込み中・AIが書いている
 //    最中の表示）以外に無い（DECISIONS R4）。ReplayStages の点滅は {thinking && …} の内側だけ
-//  - ロゴ: public/logo.svg / logo-mark.svg が正（無傷）。暗い地用の *-night.svg は削除せず残す（戻すときのため。幾何が元と同一）。
-//    ログイン画面も元のロゴ
+//  - ロゴ: public/logo-night.svg / logo-mark-night.svg が正（幾何は元と同一・文字 #EEF1F5 は地の上 18.54・全色が図形 3:1 以上）。
+//    明るい地用の logo.svg / logo-mark.svg は削除せず無傷で残す（戻すときのため）。ログイン画面も暗い地用のロゴ
 //  - ルートグループ app/(night)/: layout は Server Component（'use client' 無し）で、にじみ（radial-gradient）は持たない
-//    （L2・2026-10-14 決定(2)④で撤去。children をそのまま返すだけ）。ホームの目印（27px の見出し・順序の語）は scripts/check-entry.ts が見る。
-//    app/layout.tsx の root の viewport は themeColor #F6F8FB・colorScheme light で、フッターの枠（R10）を全ページに持つ（境目は線ではなく空白）。
-//    SiteNav の帯は線（border）と背景のぼかしを持たず、スティッキーバーとして影で境目を作る（L2 決定(2)③⑤）
-//  - チャート: components/chartTheme.ts の FALLBACK が白地に合成した実効色と一致（二重管理のずれを防ぐ）。
-//    SERIES.earnings は #A8761F（明るい地 3.74。旧 #C08A2E は 2.85）。StockChart のローソク足は
-//    上げ＝中空（面 --card・輪郭 --ink）／下げ＝--ink-2 の塗り（--ink だと下げ相場で黒い壁になる）
+//    （L2・2026-10-14 決定(2)④で撤去。children をそのまま返すだけ）。ホームの目印は scripts/check-entry.ts が見る（構成は S-D2 で変える）。
+//    app/layout.tsx の root の viewport は themeColor #000000（= --bg）・colorScheme dark（= :root の color-scheme）で、
+//    フッターの枠（R10）を全ページに持つ（境目は線ではなく空白）
+//  - チャート: components/chartTheme.ts の FALLBACK が面 --card #0F0F0F に合成した実効色と一致（二重管理のずれを防ぐ）。
+//    系列5色（you / ai / master / baseline / earnings）は変えていない。StockChart のローソク足は
+//    上げ＝中空（面 --card・輪郭 --ink）／下げ＝--ink-2 の塗り
+//
+// S-D1 で「残した／期待値を差し替えた／新しく足した」検査の一覧は、この検査の末尾の「情報:」行にも出す（reviewer 用）。
 
 import fs from 'fs'
 import path from 'path'
@@ -53,8 +62,8 @@ function check(name: string, ok: boolean, detail = '') {
 
 // ── 色の計算（WCAG 2.1 相対輝度） ──────────────────────────────────────
 type RGB = [number, number, number]
-const LIGHT_BG: RGB = [246, 248, 251] // #F6F8FB
-const WHITE: RGB = [255, 255, 255]
+const BLACK_BG: RGB = [0, 0, 0] // #000000 = --bg
+const CARD_BG: RGB = [15, 15, 15] // #0F0F0F = --card
 
 function parseColor(v: string): { rgb: RGB; a: number } {
   const hex = /^#([0-9a-f]{6})$/i.exec(v.trim())
@@ -66,8 +75,8 @@ function parseColor(v: string): { rgb: RGB; a: number } {
   if (fn) return { rgb: [+fn[1], +fn[2], +fn[3]], a: fn[4] == null ? 1 : +fn[4] }
   throw new Error(`色として読めない: ${v}`)
 }
-/** 半透明を base（既定 #F6F8FB）に α合成した実効色（8bit に丸める＝designer と同じ前提） */
-function effective(v: string, base: RGB = LIGHT_BG): RGB {
+/** 半透明を base（既定 #000000）に α合成した実効色（8bit に丸める＝designer と同じ前提） */
+function effective(v: string, base: RGB = BLACK_BG): RGB {
   const { rgb, a } = parseColor(v)
   return rgb.map((c, i) => Math.round(a * c + (1 - a) * base[i])) as RGB
 }
@@ -83,8 +92,8 @@ function contrast(a: RGB, b: RGB): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 const r2 = (x: number) => Math.round(x * 100) / 100
-/** 2色とも #F6F8FB の上の実効色に直してから比べる */
-const ratio = (fg: string, bg: string) => r2(contrast(effective(fg), effective(bg)))
+/** 2色とも base（既定 #000000）の上の実効色に直してから比べる */
+const ratio = (fg: string, bg: string, base: RGB = BLACK_BG) => r2(contrast(effective(fg, base), effective(bg, base)))
 /** 不透明どうしをそのまま比べる（検算用） */
 const ratioRaw = (fg: string, bg: string) => r2(contrast(parseColor(fg).rgb, parseColor(bg).rgb))
 const hex = ([r, g, b]: RGB) => '#' + [r, g, b].map(c => c.toString(16).padStart(2, '0')).join('').toUpperCase()
@@ -119,33 +128,55 @@ function sameMap(actual: Map<string, string>, expected: Record<string, string>):
   for (const k of actual.keys()) if (!(k in expected)) problems.push(`余分 ${k}`)
   return problems
 }
+/** app/・components/・lib/ の該当拡張子のファイル一覧（node_modules・.next は除く） */
+function walkFiles(dirs: string[], re: RegExp): string[] {
+  const files: string[] = []
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name)
+      if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== '.next') walk(p) }
+      else if (re.test(e.name)) files.push(p)
+    }
+  }
+  for (const d of dirs) walk(path.join(ROOT, d))
+  return files
+}
+const rel = (f: string) => path.relative(ROOT, f).replace(/\\/g, '/')
 
-// 明るい地（DECISIONS.md 2026-10-12 の値を出発点に、コントラスト実測で3件を調整＝★。globals.css の各行に理由）
-//   ★ --success-tint / --danger-tint: 半透明 .12 では上の文字が 4.27 / 4.36 で 4.5 未達 → 2026-09-11 の不透明な値に戻す
-//   ★ --warning-tint: 同じく 2026-09-11 の値（検算 #8A5300 on #FDF3E1 = 5.75 と同じ組）
+// 黒の地（SPEC §2-A の最終値。PLAN §3 の出発点から designer がコントラスト実測で1件を調整＝★。globals.css の各行に理由）
+//   ★ --brand-strong: PLAN の #FFFFFF は --brand #F5F5F7 との差 1.09 でホバーが見えない → #D1D1D6（1.40）
 const TOKENS: Record<string, string> = {
-  '--bg': '#F6F8FB', '--card': '#FFFFFF', '--surface': 'rgb(0 0 0 / .04)', '--brand-tint': 'rgb(13 148 136 / .10)',
-  '--ink': '#111111', '--ink-2': '#4A4D55', '--muted': '#64686F',
-  '--brand': '#0F766E', '--brand-strong': '#115E59', '--on-brand': '#FFFFFF', '--focus': '#111111',
-  '--success': '#177A4F', '--success-tint': '#E9F5EF', '--danger': '#C03535', '--danger-tint': '#FBECEC',
-  '--warning-ink': '#8A5300', '--warning-tint': '#FDF3E1',
-  '--border': 'rgb(0 0 0 / .18)', '--border-input': 'rgb(0 0 0 / .45)', '--axis': 'rgb(0 0 0 / .38)', '--rule-line': 'rgb(0 0 0 / .14)',
-  '--scrim': 'rgb(17 19 23 / .55)',
+  '--bg': '#000000', '--card': '#0F0F0F', '--surface': 'rgb(255 255 255 / .08)', '--brand-tint': 'rgb(255 255 255 / .10)',
+  '--ink': '#F5F5F7', '--ink-2': '#A1A1A6', '--muted': '#8E8E93',
+  '--brand': '#F5F5F7', '--brand-strong': '#D1D1D6', '--on-brand': '#000000', '--focus': '#FFFFFF',
+  '--success': '#30D158', '--success-tint': '#0E2616', '--danger': '#FF6B6B', '--danger-tint': '#2B1212',
+  '--warning-ink': '#FFD60A', '--warning-tint': '#2A2405',
+  '--border': 'rgb(255 255 255 / .18)', '--border-input': 'rgb(255 255 255 / .45)', '--axis': 'rgb(255 255 255 / .38)', '--rule-line': 'rgb(255 255 255 / .16)',
+  '--scrim': 'rgb(0 0 0 / .72)',
 }
 // トークン以外に :root に置いてよいもの（別名 5 件は S1a 以前と同じ対応・日本語フォント・color-scheme）。
 // --shadow-float は :root に置かない（@theme inline 側に生値。同名にすると自己参照になる）
-const LIGHT_SHADOW = '0 24px 60px -20px rgb(0 0 0 / .25)'
+const FLOAT_SHADOW = '0 24px 60px -20px rgb(0 0 0 / .25)'
 const ROOT_EXTRA: Record<string, string> = {
   '--panel': 'var(--card)', '--accent': 'var(--brand)', '--accent-strong': 'var(--brand-strong)',
   '--accent-ink': 'var(--brand)', '--on-accent': 'var(--on-brand)',
   '--font-jp': "'Noto Sans JP Variable'",
-  'color-scheme': 'light',
+  'color-scheme': 'dark',
 }
 // S1a 以前（2026-09-11）からの :root のトークン名。個数の不変条件（22）はこの一覧との比較で担保する
 const TOKEN_NAMES_S1A = [
   '--bg', '--card', '--surface', '--brand-tint', '--ink', '--ink-2', '--muted', '--brand', '--brand-strong', '--on-brand', '--focus',
   '--success', '--success-tint', '--danger', '--danger-tint', '--warning-ink', '--warning-tint',
   '--border', '--border-input', '--axis', '--rule-line', '--scrim',
+]
+/** 文字として使うトークン（#000000 / #FFFFFF を禁じる対象。--focus は枠・--on-brand はボタンの短い語なので除く） */
+const TEXT_TOKENS = ['--ink', '--ink-2', '--muted', '--brand', '--brand-strong', '--success', '--danger', '--warning-ink']
+/** 純黒（#000000 / rgb(0 0 0 …)）を値に持ってよいトークン（SPEC §2-G 7） */
+const PURE_BLACK_ALLOWED = ['--bg', '--on-brand', '--scrim']
+// 文字リンクの下線（SPEC §2-D 1 の CSS をそのまま。@layer base に置く）
+const LINK_UNDERLINE = [
+  'a:is(.text-brand,.text-accent,.text-accent-ink):not([aria-current]){text-decoration-line:underline;text-decoration-thickness:1px;text-underline-offset:.2em;text-decoration-color:var(--border-input)}',
+  'a:is(.text-brand,.text-accent,.text-accent-ink):not([aria-current]):hover{text-decoration-color:currentColor}',
 ]
 
 function cssChecks() {
@@ -157,14 +188,14 @@ function cssChecks() {
   check('globals.css: :root ブロックがある', rootBody != null)
   const root = rootBody == null ? new Map<string, string>() : declarations(rootBody)
   const rootProblems = sameMap(root, { ...TOKENS, ...ROOT_EXTRA })
-  check(`globals.css: :root は明るい地の値（${Object.keys(TOKENS).length} トークンが過不足なく・値も一致。別名5・--font-jp・color-scheme 以外は無い）`, rootProblems.length === 0, rootProblems.join(' / '))
+  check(`globals.css: :root は黒の地の値（${Object.keys(TOKENS).length} トークンが過不足なく・値も一致。別名5・--font-jp・color-scheme 以外は無い）`, rootProblems.length === 0, rootProblems.join(' / '))
   check('globals.css: トークン名の集合は 2026-09-11 以来の :root と同じ（個数 22 を増やしていない・減らしていない）',
     TOKEN_NAMES_S1A.length === Object.keys(TOKENS).length && TOKEN_NAMES_S1A.every(k => k in TOKENS) && TOKEN_NAMES_S1A.every(k => root.has(k)))
-  check('globals.css: :root の color-scheme は light（app/layout.tsx の viewport.colorScheme と同じ値）', root.get('color-scheme') === 'light')
+  check('globals.css: :root の color-scheme は dark（app/layout.tsx の viewport.colorScheme と同じ値）', root.get('color-scheme') === 'dark')
   check('globals.css: :root に --shadow-float を置いていない（@theme inline と同名にすると自己参照）', !root.has('--shadow-float'))
 
   // 範囲付きの仕掛けは撤去済みのまま（明暗2本を持たない・DESIGN §9）
-  check('globals.css: [data-theme="night"] ブロックが無い（明暗2本を持たない）', cssBlock(cssCode, '[data-theme="night"]') == null && !cssCode.includes('data-theme'))
+  check('globals.css: [data-theme] ブロックが無い（明暗2本を持たない・黒一本）', cssBlock(cssCode, '[data-theme="night"]') == null && !cssCode.includes('data-theme'))
   check('globals.css: 並びは :root → @theme inline', cssCode.indexOf(':root {') > -1 && cssCode.indexOf(':root {') < cssCode.indexOf('@theme inline {'))
 
   const theme = cssBlock(css, '@theme inline')
@@ -175,12 +206,18 @@ function cssChecks() {
   const registered = (k: string) => (k === '--bg' ? '--color-background' : `--color-${k.slice(2)}`)
   const missingReg = colorNames.filter(k => themeDecl.get(registered(k)) !== `var(${k})`)
   check('globals.css: @theme inline は無変更（27 色の登録名が同じ対応のまま）', [...themeDecl.keys()].filter(k => k.startsWith('--color-')).length === 27 && missingReg.length === 0, missingReg.join(', '))
-  check('globals.css: @theme inline の --shadow-float は明るい地の1枚（黒い影だけ。白い縁の2枚目は無い）', themeDecl.get('--shadow-float') === LIGHT_SHADOW && !(themeDecl.get('--shadow-float') ?? '').includes(','), themeDecl.get('--shadow-float'))
-  check('globals.css: 暗い地の2枚重ね（0 0 0 1px rgb(255 255 255 / .06)）が残っていない', !cssCode.includes('rgb(255 255 255 / .06)'))
+  check('globals.css: @theme inline の --shadow-float は1枚（据え置き。白い縁の2枚目は無い）', themeDecl.get('--shadow-float') === FLOAT_SHADOW && !(themeDecl.get('--shadow-float') ?? '').includes(','), themeDecl.get('--shadow-float'))
+  check('globals.css: 旧の暗い地の2枚重ね（0 0 0 1px rgb(255 255 255 / .06)）が残っていない', !cssCode.includes('rgb(255 255 255 / .06)'))
+  // S-D1（SPEC §2-A・§2-G 12）: 角丸は3種類（札と入力欄 6px・カード 20px・ボタンはピル）。カードは 12px → 20px
+  check('globals.css: 角丸は --radius-field 6px・--radius-card 20px（S-D1 で 12px → 20px）', themeDecl.get('--radius-field') === '6px' && themeDecl.get('--radius-card') === '20px', `${themeDecl.get('--radius-field')} / ${themeDecl.get('--radius-card')}`)
 
   const utilities = cssCode.slice(cssCode.lastIndexOf('@layer utilities'))
-  check('globals.css: .bg-accent:hover の規則は残っている（--brand-strong が濃い方向＝通常のホバー）', utilities.includes('.bg-accent:hover { background-color: var(--accent-strong); }'))
+  check('globals.css: .bg-accent:hover の規則は残っている（--brand-strong が沈める方向＝通常のホバー）', utilities.includes('.bg-accent:hover { background-color: var(--accent-strong); }'))
   check('globals.css: `.shadow-float` の上書きが無い（@theme inline の生値だけ）', !utilities.includes('.shadow-float {'))
+  // S-D1（SPEC §2-D 1・§2-G 6）: 文字リンクの下線。黒の地では --brand が --ink と同じ白なので、色だけではリンクが分からない
+  const base = cssBlock(cssCode, '@layer base') ?? ''
+  check('globals.css: 文字リンクの下線の規則（text-brand / text-accent / text-accent-ink の <a>・:not([aria-current])・1px・.2em・--border-input・ホバーで currentColor）が @layer base にある',
+    LINK_UNDERLINE.every(l => base.includes(l)), LINK_UNDERLINE.filter(l => !base.includes(l)).join(' / '))
   // 2026-09-25 S1c: 入場アニメ（DESIGN §5-6）の @keyframes rise を1つだけ足した。infinite は無い（R4）
   check('globals.css: @keyframes は入場の rise 1つだけ・infinite は無い（R4）',
     (cssCode.match(/@keyframes/g) ?? []).length === 1 && cssCode.includes('@keyframes rise') && !/infinite/.test(cssCode))
@@ -189,38 +226,44 @@ function cssChecks() {
   check('globals.css: display は 52px / 1.26 / 900 / 字間 -0.035em（DESIGN §5-2 の大見出し。1画面に1つ）',
     themeDecl.get('--text-display') === '52px' && themeDecl.get('--text-display--line-height') === '1.26'
       && themeDecl.get('--text-display--font-weight') === '900' && themeDecl.get('--text-display--letter-spacing') === '-0.035em')
-  // L1（2026-10-12）: 暗い地の値が注釈の外に残っていない。#2DD4BF は文字に使わない（不変条件）。にじみは app/(night)/layout.tsx 側
-  check('globals.css: 暗い地の値（#0A0C10 / #EEF1F5 / #2DD4BF / #5EEAD4 / #04201C）が注釈の外に残っていない', !/#0A0C10|#EEF1F5|#2DD4BF|#5EEAD4|#04201C/i.test(cssCode))
-  check('globals.css: 純黒 #000000 を文字に使っていない（--ink #111111 が下限。rgb(0 0 0 / α) は線と面の膜だけ）', !/#000000|#000\b/i.test(cssCode))
+  // 旧の値が注釈の外に残っていない。#2DD4BF は文字に使わない（不変条件）
+  check('globals.css: 旧の暗い地の値（#0A0C10 / #EEF1F5 / #2DD4BF / #5EEAD4 / #04201C）が注釈の外に残っていない', !/#0A0C10|#EEF1F5|#2DD4BF|#5EEAD4|#04201C/i.test(cssCode))
+  check('globals.css: 明るい地（L1）の値（#F6F8FB / #0F766E / #115E59 / #111111 / #4A4D55 / #64686F / rgb(13 148 136）が注釈の外に残っていない', !/#F6F8FB|#0F766E|#115E59|#111111|#4A4D55|#64686F|rgb\(13 148 136/i.test(cssCode))
+  // S-D1（SPEC §2-G 7・DESIGN §8）: 純黒は地・ボタンの短い語・幕の元の色だけ。本文の文字には使わない。純白も文字には使わない
+  const pureBlack = [...root.entries()].filter(([, v]) => /#000000|#000\b|rgb\(0 0 0/i.test(v)).map(([k]) => k)
+  check(`globals.css: 純黒 #000000 / rgb(0 0 0 …) を値に持つトークンは --bg・--on-brand・--scrim だけ（実際: ${pureBlack.join(', ')}）`,
+    pureBlack.length === PURE_BLACK_ALLOWED.length && pureBlack.every(k => PURE_BLACK_ALLOWED.includes(k)))
+  check('globals.css: 純黒 #000000 は :root の外（body・@layer）に書かれていない（出現は --bg と --on-brand の2つだけ）', (cssCode.match(/#000000|#000\b/gi) ?? []).length === 2)
+  const badText = TEXT_TOKENS.filter(k => /^#(?:000000|FFFFFF)$/i.test(root.get(k) ?? ''))
+  check('globals.css: 文字のトークン（--ink / --ink-2 / --muted / --brand / --brand-strong / --success / --danger / --warning-ink）が #000000 / #FFFFFF でない', badText.length === 0, badText.join(', '))
+  check('globals.css: すりガラス（backdrop-filter）が無い（R11・SPEC §2-G 12）', !/backdrop-filter|backdrop-blur/.test(cssCode))
 }
 
 function contrastChecks() {
-  console.log('■ コントラスト（半透明は #F6F8FB に α合成した実効色で比較）')
-  // 手順の検算（DESIGN.md §5-1 の 2026-09-11 の実測値と一致すること）
+  console.log('■ コントラスト（半透明は #000000 に α合成した実効色で比較。カードの上に重ねる組は #0F0F0F に合成）')
+  // 手順の検算（DESIGN.md §5-1 の 2026-09-11 の実測値と一致すること。地の向きに関係なく毎回走る）
   check('検算: #1A4787 on #FFFFFF = 9.15', ratioRaw('#1A4787', '#FFFFFF') === 9.15, String(ratioRaw('#1A4787', '#FFFFFF')))
   check('検算: #2566B2 on #FFFFFF = 5.80', ratioRaw('#2566B2', '#FFFFFF') === 5.8, String(ratioRaw('#2566B2', '#FFFFFF')))
   check('検算: #C03535 on #FFFFFF = 5.52', ratioRaw('#C03535', '#FFFFFF') === 5.52, String(ratioRaw('#C03535', '#FFFFFF')))
   check('検算: #8A5300 on #FDF3E1 = 5.75', ratioRaw('#8A5300', '#FDF3E1') === 5.75, String(ratioRaw('#8A5300', '#FDF3E1')))
-  // DECISIONS 2026-10-12 の数字を同じ手順で再現（却下値・採用値・境界）。
-  // DECISIONS の本文は 5.15 / 1.55 / 4.60 と書いているが、この手順（8bit に丸めた α合成）では 5.14 / 1.52 / 4.59。正はこの出力
+  // PLAN §4「黒の地のコントラスト」・SPEC §2-A の数字を同じ手順で再現（却下値・採用値・境界）。正はこの出力
   const T = TOKENS
   const repro: [string, number, number][] = [
-    ['手法の参考値 --muted #9A9DA5 は 2.55（却下・R7）', ratio('#9A9DA5', T['--bg']), 2.55],
-    ['--muted #64686F は 5.26（採用）', ratio(T['--muted'], T['--bg']), 5.26],
-    ['手法の参考値 枠線 黒 5% は 1.11（却下・区切り線 1.3 未達）', ratio('rgb(0 0 0 / .05)', T['--bg']), 1.11],
-    ['手法の参考値 枠線 黒 8% は 1.20（却下）', ratio('rgb(0 0 0 / .08)', T['--bg']), 1.2],
-    ['--border .18 は 1.52（採用）', ratio(T['--border'], T['--bg']), 1.52],
-    ['--brand #0F766E は 5.14（採用）', ratio(T['--brand'], T['--bg']), 5.14],
-    ['--brand-strong #115E59 は 7.13（採用）', ratio(T['--brand-strong'], T['--bg']), 7.13],
-    ['旧 --brand #2DD4BF は 1.75（文字に使えない）', ratio('#2DD4BF', T['--bg']), 1.75],
-    ['旧 earnings #C08A2E は 2.85（却下・図形 3:1 未達）', ratio('#C08A2E', T['--bg']), 2.85],
-    ['earnings #A8761F は 3.74（採用）', ratio('#A8761F', T['--bg']), 3.74],
-    ['--warning-ink #8A5300 は 5.95（採用）', ratio(T['--warning-ink'], T['--bg']), 5.95],
-    ['境界: --brand on --brand-tint 4.59（ぎりぎり・L2 の未決）', ratio(T['--brand'], T['--brand-tint']), 4.59],
-    ['★ --success-tint 半透明 .12 の上の --success は 4.27（却下 → 不透明 #E9F5EF）', ratio(T['--success'], 'rgb(23 122 79 / .12)'), 4.27],
-    ['★ --danger-tint 半透明 .12 の上の --danger は 4.36（却下 → 不透明 #FBECEC）', ratio(T['--danger'], 'rgb(192 53 53 / .12)'), 4.36],
+    ['--ink #F5F5F7 は地の上 19.29（採用）', ratio(T['--ink'], T['--bg']), 19.29],
+    ['--ink #F5F5F7 はカード #0F0F0F の上 17.60（採用）', ratio(T['--ink'], T['--card'], CARD_BG), 17.6],
+    ['--ink-2 #A1A1A6 は 8.16（採用・本文と注記に可）', ratio(T['--ink-2'], T['--bg']), 8.16],
+    ['手本の注記色 #6E6E73 は 4.14（却下・文字 4.5 未達＝R7）', ratio('#6E6E73', T['--bg']), 4.14],
+    ['--muted #8E8E93 は 6.44（採用）', ratio(T['--muted'], T['--bg']), 6.44],
+    ['手本の枠線 白 12% は 1.27（却下・区切り線 1.3 未達）', ratio('rgb(255 255 255 / .12)', T['--bg']), 1.27],
+    ['--border 白 18% は 1.55（採用）', ratio(T['--border'], T['--bg']), 1.55],
+    ['PLAN の --brand-strong #FFFFFF は --brand との差 1.09（却下・ホバーが見えない）', ratioRaw('#FFFFFF', T['--brand']), 1.09],
+    ['★ --brand-strong #D1D1D6 は --brand との差 1.40（採用）', ratioRaw(T['--brand-strong'], T['--brand']), 1.4],
+    ['--on-brand #000000 on --brand 19.29（白いピルの黒い文字）', ratio(T['--on-brand'], T['--brand']), 19.29],
+    ['--danger #FF6B6B は 7.57（採用・入力の誤り専用）', ratio(T['--danger'], T['--bg']), 7.57],
+    ['--rule-line on --surface 1.27（不足 → --bg と --card の上だけ）', ratio(T['--rule-line'], T['--surface']), 1.27],
   ]
   for (const [name, got, want] of repro) check(`再現: ${name}`, got === want, `実際 ${got}`)
+  check('再現: --surface .08 の実効色は地の上 #141414・--brand-tint .10 は #1A1A1A', hex(effective(T['--surface'])) === '#141414' && hex(effective(T['--brand-tint'])) === '#1A1A1A', `${hex(effective(T['--surface']))} / ${hex(effective(T['--brand-tint']))}`)
 
   const TEXT = 4.5, OUTLINE = 3.0, LINE = 1.3
   type Pair = [string, string]
@@ -228,7 +271,7 @@ function contrastChecks() {
   const text: Pair[] = [
     ...onSurfaces('--ink', ['--bg', '--card', '--surface', '--brand-tint']),
     ...onSurfaces('--ink-2', ['--bg', '--card', '--surface', '--brand-tint']),
-    ...onSurfaces('--muted', ['--bg', '--card', '--surface']),
+    ...onSurfaces('--muted', ['--bg', '--card', '--surface', '--brand-tint']),
     ...onSurfaces('--brand', ['--bg', '--card', '--surface', '--brand-tint']),
     ...onSurfaces('--brand-strong', ['--bg', '--card']),
     ['--on-brand', '--brand'], ['--on-brand', '--brand-strong'],
@@ -244,14 +287,16 @@ function contrastChecks() {
   const line: Pair[] = [
     ...onSurfaces('--border', ['--bg', '--card', '--surface']),
     ...onSurfaces('--rule-line', ['--bg', '--card']),
-    // --axis は図形の線（数直線の軸）。2.65 で 3:1 に届かず、オーナー選択で
-    // 「文字を併記するので WCAG 1.4.11 の必須対象にしない」とした（DESIGN §5-1・2026-09-18）。区切り線 1.3 だけ課す
+    // --axis は図形の線（数直線の軸）。オーナー選択で「文字を併記するので WCAG 1.4.11 の必須対象にしない」とした
+    // （DESIGN §5-1・2026-09-18）。区切り線 1.3 だけ課す（黒の地では 3.39 で 3:1 にも届く）
     ...onSurfaces('--axis', ['--bg', '--card']),
   ]
+  /** 下地が --card のときは半透明の前景をカード #0F0F0F に重ねる。それ以外は地 #000000 に重ねる */
+  const pairRatio = (fg: string, bg: string) => ratio(T[fg], T[bg], bg === '--card' ? CARD_BG : BLACK_BG)
   const run = (label: string, pairs: Pair[], min: number) => {
     const rows: string[] = []
     for (const [fg, bg] of pairs) {
-      const r = ratio(T[fg], T[bg])
+      const r = pairRatio(fg, bg)
       check(`${label} ${min}: ${fg} on ${bg} = ${r.toFixed(2)}`, r >= min)
       rows.push(`${fg} on ${bg} ${r.toFixed(2)}`)
     }
@@ -261,39 +306,48 @@ function contrastChecks() {
   run('文字 ≥', text, TEXT)
   run('輪郭 ≥', outline, OUTLINE)
   run('区切り線 ≥', line, LINE)
+  // SPEC §2-G 8: 半透明の面をカード #0F0F0F に重ねた上でも、いちばん薄い文字 --muted が読める
+  for (const face of ['--surface', '--brand-tint']) {
+    const r = ratio(T['--muted'], T[face], CARD_BG)
+    check(`文字 ≥ ${TEXT}: --muted on ${face}（カード #0F0F0F に重ねた ${hex(effective(T[face], CARD_BG))}）= ${r.toFixed(2)}`, r >= TEXT)
+  }
 
-  // 向きの規則（DECISIONS 2026-10-12）: ホバーは濃い方向、注意は青緑より濃い（光らせない）
+  // 向きの規則（SPEC §2-A「4つの状態」・§2-G 7）: ホバーは白いピルを少し沈める方向で、差は 1.3 以上。注意は --brand より輝度が低い
   const lum = (k: string) => luminance(effective(T[k]))
-  check('向き: --brand-strong は --brand より濃い（明るい地のホバーは「濃く」。暗い地の「明るく」から反転）', lum('--brand-strong') < lum('--brand'))
-  check('向き: --warning-ink は --brand より濃い（注意を光らせず、濃い文字として沈める＝画面で一番濃い有彩色）', lum('--warning-ink') < lum('--brand'))
+  check('向き: --brand-strong は --brand より暗い（黒の地のホバーは白いピルを「少し沈める」）', lum('--brand-strong') < lum('--brand'))
+  check(`向き: --brand-strong と --brand の差は 1.3 以上（${ratioRaw(T['--brand-strong'], T['--brand'])}。1.09 ではホバーが見えない）`, ratioRaw(T['--brand-strong'], T['--brand']) >= 1.3)
+  check(`向き: --on-brand は --brand-strong の上で 4.5 以上（${ratio(T['--on-brand'], T['--brand-strong'])}）`, ratio(T['--on-brand'], T['--brand-strong']) >= 4.5)
+  check('向き: --warning-ink は --brand より輝度が低い（注意を光らせず、白いピルより目立たせない）', lum('--warning-ink') < lum('--brand'))
 
   // 参考値（閾値は課さない。使い方の制約として DESIGN に書かれている数字）
   console.log('  情報: --card vs --bg', ratio(T['--card'], T['--bg']), '（単独では見分けにくい → 必ず --border と対で使う）')
-  console.log('  情報: --surface vs --bg', ratio(T['--surface'], T['--bg']), '／ --brand-tint vs --bg', ratio(T['--brand-tint'], T['--bg']))
+  console.log('  情報: --surface vs --bg', ratio(T['--surface'], T['--bg']), '／ --brand-tint vs --bg', ratio(T['--brand-tint'], T['--bg']), '／ --surface on --card', ratio(T['--surface'], T['--card'], CARD_BG), '／ --brand-tint on --card', ratio(T['--brand-tint'], T['--card'], CARD_BG))
   console.log('  情報: --rule-line vs --surface', ratio(T['--rule-line'], T['--surface']), '（1.3 未満 → --rule-line は --bg と --card の上だけ）')
-  console.log('  情報: --muted on --brand-tint', ratio(T['--muted'], T['--brand-tint']), '（選択中の下地の上の注記）')
-  console.log('  情報: --axis on --bg', ratio(T['--axis'], T['--bg']), '（3:1 には届かない・図形の線だけ）')
-  // R5: にじみの中心（青緑 .22 を地に重ねた色）の上の --muted。12px の注記・免責をにじみの上に置かない根拠
-  const bloom = hex(effective('rgb(45 212 191 / .22)'))
-  console.log('  情報: にじみの中心', bloom, 'の上の --muted', ratio(T['--muted'], bloom), '／ --ink-2', ratio(T['--ink-2'], bloom), '（R5: 注記・免責はにじみの上に置かない）')
+  console.log('  情報: --axis on --bg', ratio(T['--axis'], T['--bg']), '／ on --card', ratio(T['--axis'], T['--card'], CARD_BG), '（図形の線だけ）')
+  // ホームの光の玉（S-D2a で描く。SPEC §2-B）: 芯の色の上の文字の比。閾値は S-D2a の検査（§2-G 1）で課す。ここは情報だけ
+  const indigo = effective('rgb(94 92 230 / .50)'), cyan = effective('rgb(100 210 255 / .20)'), overlap = effective('rgb(100 210 255 / .20)', indigo)
+  const onOrb = (fg: string, orb: RGB) => r2(contrast(parseColor(T[fg]).rgb, orb))
+  console.log(`  情報: 光の玉の芯（S-D2a 用）: 藍 .50 ${hex(indigo)} の上 --ink ${onOrb('--ink', indigo)} / --ink-2 ${onOrb('--ink-2', indigo)} / --muted ${onOrb('--muted', indigo)} ／ 水色 .20 ${hex(cyan)} の上 --ink ${onOrb('--ink', cyan)} / --ink-2 ${onOrb('--ink-2', cyan)} ／ 重なり ${hex(overlap)} の上 --ink ${onOrb('--ink', overlap)} / --ink-2 ${onOrb('--ink-2', overlap)}（玉の上は --ink の見出しだけ）`)
 }
 
 function navChecks() {
-  console.log('■ components/SiteNav.tsx・StockSearch.tsx')
+  console.log('■ components/SiteNav.tsx・AuthMenu.tsx・StockSearch.tsx')
   const nav = read('components/SiteNav.tsx')
-  // 注釈を落として見る（注釈に「旧 emerald は…」「暗い地用の logo-night.svg」と書いてあるので、生ファイルでは誤検知する）
+  // 注釈を落として見る（注釈に「旧 emerald は…」「明るい地用の logo.svg」と書いてあるので、生ファイルでは誤検知する）
   const navSrc = stripTsComments(nav)
   check('SiteNav: text-emerald-700 が残っていない（旧ブランド色の残り・DESIGN §10 P1。注釈を除く）', !navSrc.includes('text-emerald'))
-  check('SiteNav: 現在地の下部ナビは text-brand', nav.includes("active ? 'text-brand font-semibold' : 'text-muted'"))
+  check('SiteNav: 下部ナビは現在地 text-brand font-semibold・他は text-ink-2（SPEC §2-D 3）', nav.includes("active ? 'text-brand font-semibold' : 'text-ink-2'"))
   // `/` だけの出し分け（const night = path === '/'・data-theme={theme}）は無いまま。usePathname は現在地の判定にだけ使う
   check("SiteNav: `/` だけの出し分けが無い（const night / theme / data-theme を持たない）",
     !navSrc.includes("path === '/'") && !navSrc.includes('data-theme') && !/\bconst (?:night|theme)\b|\{night\b|\btheme\}/.test(navSrc))
-  check('SiteNav: ロゴは全ページで元のファイル（logo.svg / logo-mark.svg）・暗い地用の *-night.svg を src に使っていない',
-    navSrc.includes('src="/logo.svg"') && navSrc.includes('src="/logo-mark.svg"') && !navSrc.includes('-night.svg'))
-  // L2（2026-10-14 決定(2)③⑤）: 帯の境目は 1px の線ではなく影。ヘッダーはスクロールされているときだけ、下部ナビは常に（内容の上に浮いている）。backdrop-blur は撤去
-  check('SiteNav: ヘッダー・下部ナビの帯は bg-panel（= --card）。線（border-b／border-t border-border）と backdrop-blur を持たず、境目は影（ヘッダーは scrolled のときだけ・下部ナビは上向き）',
-    !/border-[bt] border-border|backdrop-blur/.test(navSrc) && navSrc.includes("const HEADER_SHADOW = 'shadow-[0_1px_3px_-1px_rgb(0_0_0_/_.12)]'") && navSrc.includes("${scrolled ? HEADER_SHADOW : ''}")
-      && navSrc.includes("const BOTTOM_SHADOW = 'shadow-[0_-1px_3px_-1px_rgb(0_0_0_/_.12)]'") && navSrc.includes('bg-panel ${BOTTOM_SHADOW}') && (navSrc.match(/bg-panel/g) ?? []).length === 2)
+  check('SiteNav: ロゴは全ページで暗い地用（logo-night.svg / logo-mark-night.svg）・明るい地用の logo.svg / logo-mark.svg を src に使っていない',
+    navSrc.includes('src="/logo-night.svg"') && navSrc.includes('src="/logo-mark-night.svg"') && !navSrc.includes('src="/logo.svg"') && !navSrc.includes('src="/logo-mark.svg"'))
+  // S-D1（SPEC §2-D 3）: 帯は地と同じ bg-background。境目は 1px の --border（黒の地では影が見えない）。ヘッダーは scrolled のときだけ、下部ナビは常に
+  check('SiteNav: ヘッダーの帯は bg-background border-b で、下線は scrolled のときだけ border-border（先頭は border-transparent）。影（shadow-[）・bg-panel・backdrop-blur を持たない',
+    navSrc.includes("bg-background border-b transition-colors duration-150 ${scrolled ? 'border-border' : 'border-transparent'}") && !navSrc.includes('shadow-[') && !navSrc.includes('bg-panel') && !navSrc.includes('backdrop-blur'))
+  check('SiteNav: 下部ナビの帯は bg-background border-t border-border', navSrc.includes('grid grid-cols-3 bg-background border-t border-border'))
+  check('SiteNav: 段のリンクは丸い形（rounded-full）・現在地 bg-brand-tint text-ink font-semibold・他 text-ink-2 hover:text-ink（font-medium と bg-surface のホバーは外した）',
+    navSrc.includes("'bg-brand-tint text-ink font-semibold'") && navSrc.includes("'text-ink-2 hover:text-ink'") && /rounded-full text-sm whitespace-nowrap/.test(navSrc) && !navSrc.includes('font-medium') && !navSrc.includes('hover:bg-surface'))
   // 2026-09-25 S1b（レビュー指摘）: hint の文言は固定しない。原則12 が守るのは href・label・順序の3つ
   const navBody = navSrc.slice(navSrc.indexOf('export const NAV = ['), navSrc.indexOf('] as const'))
   const navEntries = [...navBody.matchAll(/\{ href: '([^']+)',\s+label: '([^']+)',\s+hint: '[^']*' \}/g)].map(m => [m[1], m[2]])
@@ -306,12 +360,19 @@ function navChecks() {
   // 段の番号は 2026-10-19 に全廃（DESIGN.md §6-7・§10-00）。下部ナビは段の数と同じ3列（2026-11-12 から。それまで4列）で、番号の span を描かない
   check('SiteNav: 下部ナビは grid-cols-3（段の数と同じ）・段の番号（{i + 1}）を描かない', navSrc.includes('grid grid-cols-3') && !navSrc.includes('grid-cols-4') && !/\{i \+ 1\}/.test(navSrc))
 
+  // S-D1（SPEC §2-D 4）: ヘッダーの「ログイン」は文字ボタン。主ボタン（白いピル）と白い塗りを2つにしない。押せる範囲 44px（min-h-11）
+  const auth = stripTsComments(read('components/AuthMenu.tsx'))
+  check('AuthMenu: ログインは文字ボタン（shrink-0 inline-flex min-h-11 items-center rounded-full px-3 text-sm text-ink-2 hover:text-ink）・白い塗り（bg-accent / bg-brand）を持たない',
+    auth.includes('<LoginLink className="shrink-0 inline-flex min-h-11 items-center rounded-full px-3 text-sm text-ink-2 hover:text-ink" />') && !/LoginLink className="[^"]*bg-(?:accent|brand)\b/.test(auth))
+
+  // S-D1（SPEC §2-D 5）: 検索は面 --card＋縁の線。黒の地では影がほとんど見えないので浮いている印は線が担う
   const search = stripTsComments(read('components/StockSearch.tsx'))
   check('StockSearch: 既製色の札（bg-red-50/text-red-700/bg-blue-50/text-blue-700）が無い', !/bg-red-50|text-red-700|bg-blue-50|text-blue-700/.test(search))
-  check('StockSearch: 市場の札は無彩色のトークン（bg-surface text-ink-2＝くぼみの札）', search.includes('rounded bg-surface text-ink-2'))
+  check('StockSearch: 市場の札は無彩色・輪郭だけ（rounded-field border border-border text-ink-2。bg-surface の塗りは外した）', search.includes('rounded-field border border-border text-ink-2') && !search.includes('bg-surface text-ink-2'))
   check('StockSearch: 回る輪の切れ目は border-t-ink（border-t-white を使わない）', search.includes('border-t-ink') && !search.includes('border-t-white'))
-  check('StockSearch: 候補の面は bg-background＋行 bg-card・ホバー bg-surface（hover:bg-border を使わない）',
-    search.includes('bg-background border border-border rounded-lg overflow-hidden z-50 shadow-float') && search.includes('bg-card hover:bg-surface') && !search.includes('hover:bg-border'))
+  check('StockSearch: 入力欄の外枠は bg-card border border-border-input rounded-field（輪郭 3:1 の線・札と同じ角丸）', search.includes('bg-card border border-border-input rounded-field') && !search.includes('bg-panel'))
+  check('StockSearch: 候補の面は bg-card border border-border rounded-field shadow-float・行は bg-transparent hover:bg-surface（hover:bg-border を使わない）',
+    search.includes('bg-card border border-border rounded-field overflow-hidden z-50 shadow-float') && search.includes('bg-transparent hover:bg-surface') && !search.includes('hover:bg-border'))
   check('StockSearch: 影は shadow-float（Tailwind 既定の shadow-xl を使わない）', !search.includes('shadow-xl'))
 }
 
@@ -326,16 +387,15 @@ function routeChecks() {
   check('layout: 地を 100vmax の box-shadow で塗る仕掛けが無い（<body> の bg-background が地）', !layout.includes('100vmax'))
   check('layout: viewport の上書きが無い（root の themeColor と同値になるため撤去）', !layout.includes('export const viewport'))
   check('layout: フッターの枠を持たない（app/layout.tsx へ移して全ページに）', !layout.includes('<footer'))
-  // L2（2026-10-14 決定(2)④）: にじみ（radial-gradient の2つ）は撤去した。ホームにグラデーションを置かない（design-taste-frontend の規則）。
-  // L1 で残していた明るい #2DD4BF の「淡い刷毛」もここには無い（図の強調点だけに残る）
+  // L2（2026-10-14 決定(2)④）: にじみ（radial-gradient の2つ）は撤去した。光の玉（S-D2a・SPEC §2-B）は home.module.css の疑似要素で描き、layout には置かない
   check('layout: にじみが無い（radial-gradient・aria-hidden・-z-10 が 0 件）・children をそのまま返す', (layout.match(/radial-gradient|gradient\(/g) ?? []).length === 0 && !layout.includes('-z-10') && layout.includes('return <>{children}</>'))
   check('layout: 明るい青緑 rgb(45 212 191 と藍 rgb(129 140 248 の直値が無い（にじみごと撤去）', !layout.includes('rgb(45_212_191') && !layout.includes('rgb(129_140_248'))
   const page = exists('app/(night)/page.tsx') ? read('app/(night)/page.tsx') : ''
   check("page: 'use client' のまま", /^'use client'/.test(page))
   check('page: 旧の --surface の地の塗り（shadow-[0_0_0_100vmax_var(--surface)]）を持たない', !page.includes('var(--surface)]') && !page.includes('shadow-[0_0_0_100vmax_var(--surface)]'))
-  // 2026-09-29 S2「プレゼン型ホーム」の目印（詳細は scripts/check-entry.ts・check-answer-examples.ts）。L1 では page.tsx に触らない（構成の作り直しは L2）
   // 2026-10-25（Steep の様式で作る investsim 版）の目印。構成の詳細は scripts/check-entry.ts（明朝の2行の見出し・3段・見た目の値・法務）
-  // 2026-11-12 S-L2: 段は3つ（write／compare／review の順）。学ぶ（data-stage="study"）は段から外し、{SHOW_LAB_9983 && ( の内側に残すだけ（並びの詳細は check-entry.ts）
+  // 2026-11-12 S-L2: 段は3つ（write／compare／review の順）。学ぶ（data-stage="study"）は段から外し、{SHOW_LAB_9983 && ( の内側に残すだけ
+  // S-D1 ではホームの構成を変えない（作り直しは S-D2a/b。そのときこの目印も差し替える）
   check('page: 中身の目印（見出し「買う理由を書いて、残す。」・主ボタン /trade「1件目のメモを書く」・3段の data-stage（write／compare／review）と見出し labelOf・AIの実例の選び方・共通部品の免責）',
     page.includes('買う理由を書いて、残す。') && page.includes('1件目のメモを書く') && page.includes('href="/trade"')
       && ['write', 'compare', 'review'].every(k => page.includes(`data-stage="${k}"`))
@@ -344,8 +404,10 @@ function routeChecks() {
       && !page.includes('与えて、返ってくる') && !page.includes('同じ1件が、こう変わる')
       && !page.includes('株を売り買いする前に、その理由を書いて残す場所です。') && !page.includes('このサイトは、3つの画面でできています'))
   const rootLayout = stripTsComments(read('app/layout.tsx'))
-  check("app/layout.tsx: root の viewport は明るい地（themeColor '#F6F8FB'・colorScheme 'light'）", rootLayout.includes("themeColor: '#F6F8FB'") && rootLayout.includes("colorScheme: 'light'"))
-  check("app/layout.tsx: 暗い地の値（'#0A0C10'・colorScheme 'dark'）が残っていない", !rootLayout.includes('#0A0C10') && !rootLayout.includes("colorScheme: 'dark'"))
+  check("app/layout.tsx: root の viewport は黒の地（themeColor '#000000'・colorScheme 'dark'）", rootLayout.includes("themeColor: '#000000'") && rootLayout.includes("colorScheme: 'dark'"))
+  check("app/layout.tsx: themeColor は :root の --bg と同じ値・colorScheme は :root の color-scheme と同じ値（viewport と CSS の整合）",
+    rootLayout.includes(`themeColor: '${TOKENS['--bg']}'`) && rootLayout.includes(`colorScheme: '${ROOT_EXTRA['color-scheme']}'`))
+  check("app/layout.tsx: 旧の値（'#F6F8FB'・colorScheme 'light'・'#0A0C10'）が残っていない", !rootLayout.includes('#F6F8FB') && !rootLayout.includes("colorScheme: 'light'") && !rootLayout.includes('#0A0C10'))
   check('app/layout.tsx: <body> は bg-background text-ink（トークン経由。直値の色を書かない）', rootLayout.includes('<body className="min-h-full flex flex-col bg-background text-ink">'))
   const footer = rootLayout.slice(rootLayout.indexOf('<footer'), rootLayout.indexOf('</footer>'))
   // L2（2026-10-14 決定(2)③）: フッターと本文の境目は線（border-t）ではなく空白（mt-16）
@@ -354,40 +416,48 @@ function routeChecks() {
       && ['InvestSim', '運営者情報', 'お問い合わせ', 'プライバシーポリシー', '利用規約', '準備中'].every(w => footer.includes(w)))
   check('app/layout.tsx: スマホの下部ナビに隠れない余白（pb-20 md:pb-5）はフッターが持つ（<main> からは外した）', footer.includes('pb-20 md:pb-5') && !/<main className="[^"]*pb-20/.test(rootLayout))
   // 範囲印がどこにも残っていないこと（app・components の .tsx）
-  const files: string[] = []
-  const walk = (dir: string) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name)
-      if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== '.next') walk(p) }
-      else if (/\.tsx$/.test(e.name)) files.push(p)
-    }
-  }
-  for (const d of ['app', 'components']) walk(path.join(ROOT, d))
-  const withTheme = files.filter(f => stripTsComments(fs.readFileSync(f, 'utf8')).includes('data-theme')).map(f => path.relative(ROOT, f).replace(/\\/g, '/'))
+  const files = walkFiles(['app', 'components'], /\.tsx$/)
+  const withTheme = files.filter(f => stripTsComments(fs.readFileSync(f, 'utf8')).includes('data-theme')).map(rel)
   check(`data-theme 属性が app/・components/ のどこにも無い（走査 ${files.length} ファイル）`, withTheme.length === 0, withTheme.join(', '))
-  // #2DD4BF（明るい青緑）を文字に使っていない（不変条件）。text-[#2DD4BF] / color: '#2DD4BF' の形を見る。にじみ・影の rgb(45 212 191 は対象外
-  const tealText = files.filter(f => /text-\[#2DD4BF\]|color:\s*['"]#2DD4BF['"]/i.test(stripTsComments(fs.readFileSync(f, 'utf8')))).map(f => path.relative(ROOT, f).replace(/\\/g, '/'))
-  check('#2DD4BF を文字色に使っていない（明るい地で 1.75。にじみと図の強調点だけ＝DECISIONS 2026-10-12 不変条件）', tealText.length === 0, tealText.join(', '))
+  // #2DD4BF（明るい青緑）を文字に使っていない（不変条件）。text-[#2DD4BF] / color: '#2DD4BF' の形を見る
+  const tealText = files.filter(f => /text-\[#2DD4BF\]|color:\s*['"]#2DD4BF['"]/i.test(stripTsComments(fs.readFileSync(f, 'utf8')))).map(rel)
+  check('#2DD4BF を文字色に使っていない（図の強調点だけ＝DECISIONS 2026-10-12 不変条件）', tealText.length === 0, tealText.join(', '))
+  // S-D1（SPEC §2-G 12・R11）: すりガラスをどこにも置かない
+  const blur = files.filter(f => /backdrop-blur|backdrop-filter/.test(stripTsComments(fs.readFileSync(f, 'utf8')))).map(rel)
+  check('backdrop-blur / backdrop-filter（すりガラス）が app/・components/ のどこにも無い（R11）', blur.length === 0, blur.join(', '))
+}
+
+function forbiddenColorChecks() {
+  console.log('■ 使わない色（SPEC §2-G 5）')
+  // 手本（Claude Design の Main.dc.html）の注記色 #6E6E73 は地の上 4.14 で文字 4.5 未達。--muted #8E8E93 を使う
+  const files = walkFiles(['app', 'components', 'lib'], /\.(tsx?|css|mjs)$/)
+  const hits = files.filter(f => {
+    const src = fs.readFileSync(f, 'utf8')
+    return /#6E6E73/i.test(f.endsWith('.css') ? stripCssComments(src) : stripTsComments(src))
+  }).map(rel)
+  check(`#6E6E73（手本の注記色・地の上 4.14）が app/・components/・lib/ に無い（走査 ${files.length} ファイル）`, hits.length === 0, hits.join(', '))
 }
 
 function logoChecks() {
-  console.log('■ ロゴ（明るい地＝元のファイルが正。暗い地用は残す）')
+  console.log('■ ロゴ（黒の地＝暗い地用の *-night.svg が正。明るい地用は残す）')
   const svgColors = (svg: string) => [...svg.matchAll(/(?:fill|stop-color)="(#[0-9A-Fa-f]{6})"/g)].map(m => m[1])
   const geometry = (svg: string) => [...svg.matchAll(/<(?:path|circle|rect)\b[^>]*?(?:\sd="[^"]*"|\scx="[^"]*"\scy="[^"]*"\sr="[^"]*")/g)].map(m => m[0].replace(/\s(?:fill|stop-color)="[^"]*"/g, ''))
-  check('public/logo.svg は無傷（文字 #0D1725 ×2・mk 始点 #172F55。2026-09-11 オーナー提供の幾何）', (read('public/logo.svg').match(/fill="#0D1725"/g) ?? []).length === 2 && read('public/logo.svg').includes('stop-color="#172F55"'))
-  check('public/logo-mark.svg は無傷（mk 始点 #172F55・暗い地用の白 #EEF1F5 を含まない）', read('public/logo-mark.svg').includes('stop-color="#172F55"') && !read('public/logo-mark.svg').includes('#EEF1F5'))
-  check(`public/logo.svg: 文字の色 #0D1725 は地 #F6F8FB の上で 4.5 以上（${ratioRaw('#0D1725', '#F6F8FB')}）`, ratioRaw('#0D1725', '#F6F8FB') >= 4.5)
+  const BG = TOKENS['--bg']
+  // 明るい地用の元ファイルは削除せず無傷で残す（戻すときのため）
+  check('public/logo.svg は無傷で残っている（文字 #0D1725 ×2・mk 始点 #172F55。2026-09-11 オーナー提供の幾何）', (read('public/logo.svg').match(/fill="#0D1725"/g) ?? []).length === 2 && read('public/logo.svg').includes('stop-color="#172F55"'))
+  check('public/logo-mark.svg は無傷で残っている（mk 始点 #172F55）', read('public/logo-mark.svg').includes('stop-color="#172F55"') && !read('public/logo-mark.svg').includes('#EEF1F5'))
   for (const [orig, night] of [['public/logo.svg', 'public/logo-night.svg'], ['public/logo-mark.svg', 'public/logo-mark-night.svg']]) {
-    check(`${night} は削除していない（暗い地に戻すときのために残す）`, exists(night))
+    check(`${night} がある（黒の地のロゴ）`, exists(night))
     if (!exists(night)) continue
     const o = read(orig), n = read(night)
-    check(`${night}: 幾何（path / circle）が ${orig} と同一のまま`, JSON.stringify(geometry(o)) === JSON.stringify(geometry(n)) && geometry(n).length > 0, `${geometry(o).length} vs ${geometry(n).length}`)
-    const dark = svgColors(n).filter(c => ratioRaw(c, '#0A0C10') < 3.0)
-    check(`${night}: 暗い地 #0A0C10 の上で 3:1 以上のまま（記録。いまは使っていない）`, dark.length === 0, dark.map(c => `${c}=${ratioRaw(c, '#0A0C10')}`).join(', '))
+    check(`${night}: 幾何（path / circle）が ${orig} と同一（色だけ差し替え）`, JSON.stringify(geometry(o)) === JSON.stringify(geometry(n)) && geometry(n).length > 0, `${geometry(o).length} vs ${geometry(n).length}`)
+    const dark = svgColors(n).filter(c => ratioRaw(c, BG) < 3.0)
+    check(`${night}: 全色が地 ${BG} の上で図形 3:1 以上`, dark.length === 0, dark.map(c => `${c}=${ratioRaw(c, BG)}`).join(', '))
   }
+  check(`public/logo-night.svg: 文字の色 #EEF1F5 ×2 は地 ${BG} の上で 4.5 以上（${ratioRaw('#EEF1F5', BG)}）`, (read('public/logo-night.svg').match(/fill="#EEF1F5"/g) ?? []).length === 2 && ratioRaw('#EEF1F5', BG) >= 4.5)
   check('app/icon.svg は今回触っていない（白い角丸タイルのまま。判断は S7 の残り）', read('app/icon.svg').includes('rx="88" fill="#FFFFFF"'))
   const login = stripTsComments(read('app/auth/login/page.tsx'))
-  check('ログイン画面: ロゴは元の logo.svg・暗い地用の logo-night.svg を src に使っていない', login.includes('src="/logo.svg"') && !login.includes('-night.svg'))
+  check('ログイン画面: ロゴは暗い地用の logo-night.svg・明るい地用の logo.svg を src に使っていない', login.includes('src="/logo-night.svg"') && !login.includes('src="/logo.svg"'))
   check('ログイン画面: 既製色（text-red-* / bg-red-* / border-red-*）が無い。エラー帯は role="alert"＋text-danger bg-danger-tint', !/text-red-|bg-red-|border-red-/.test(login) && login.includes('role="alert" className="mb-4 text-caption text-danger bg-danger-tint'))
   check('ログイン画面: Google ロゴの公式色（#4285F4 / #34A853 / #FBBC05 / #EA4335）は変えない', ['#4285F4', '#34A853', '#FBBC05', '#EA4335'].every(c => login.includes(`fill="${c}"`)))
 }
@@ -397,37 +467,32 @@ function chartChecks() {
   const theme = read('components/chartTheme.ts')
   const fallbackBody = theme.slice(theme.indexOf('const FALLBACK: ChartTheme = {'), theme.indexOf('}', theme.indexOf('const FALLBACK: ChartTheme = {')))
   const fb = (k: string) => (new RegExp(`\\b${k}:\\s*'(#[0-9A-Fa-f]{6})'`).exec(fallbackBody) ?? [])[1]
-  // FALLBACK は :root のトークンを白 #FFFFFF（チャートの面 --card）に合成した実効色（SSR・取得失敗時の保険）
-  const onWhite = (k: string) => hex(effective(TOKENS[k], WHITE))
+  // FALLBACK は :root のトークンをチャートの面 --card（#0F0F0F）に合成した実効色（SSR・取得失敗時の保険）
+  const onCard = (k: string) => hex(effective(TOKENS[k], CARD_BG))
   const expectFb: Record<string, string> = {
-    background: onWhite('--card'), text: onWhite('--muted'), grid: onWhite('--border'), border: onWhite('--border'),
-    ink: onWhite('--ink'), ink2: onWhite('--ink-2'), muted: onWhite('--muted'), accent: onWhite('--brand'),
+    background: onCard('--card'), text: onCard('--muted'), grid: onCard('--border'), border: onCard('--border'),
+    ink: onCard('--ink'), ink2: onCard('--ink-2'), muted: onCard('--muted'), accent: onCard('--brand'),
   }
   const fbProblems = Object.entries(expectFb).filter(([k, v]) => (fb(k) ?? '').toUpperCase() !== v).map(([k, v]) => `${k}: 期待 ${v} 実際 ${fb(k)}`)
-  check('chartTheme.ts: FALLBACK は :root を白に合成した実効色（background #FFFFFF・text #64686F・grid/border #D1D1D1・ink #111111・ink2 #4A4D55・accent #0F766E）', fbProblems.length === 0, fbProblems.join(' / '))
-  check('chartTheme.ts: 暗い地の実効色（#131518 / #878A8E / #313336 / #EEF1F5 / #A0A3A7 / #2DD4BF）が残っていない', !/#131518|#878A8E|#313336|#EEF1F5|#A0A3A7|#2DD4BF/i.test(stripTsComments(theme)))
-  check('chartTheme.ts: SERIES.earnings は #A8761F（明るい地 3.74。旧 #C08A2E は 2.85）', /earnings:\s*\{\s*color:\s*'#A8761F'/.test(theme) && !/color:\s*'#C08A2E'/.test(theme))
+  check(`chartTheme.ts: FALLBACK は :root を面 #0F0F0F に合成した実効色（background ${expectFb.background}・text ${expectFb.text}・grid/border ${expectFb.grid}・ink ${expectFb.ink}・ink2 ${expectFb.ink2}・accent ${expectFb.accent}）`, fbProblems.length === 0, fbProblems.join(' / '))
+  const themeCode = stripTsComments(theme)
+  check('chartTheme.ts: 旧の暗い地の実効色（#131518 / #878A8E / #313336 / #EEF1F5 / #A0A3A7 / #2DD4BF）が残っていない', !/#131518|#878A8E|#313336|#EEF1F5|#A0A3A7|#2DD4BF/i.test(themeCode))
+  check('chartTheme.ts: 明るい地（L1）の実効色（#FFFFFF / #64686F / #D1D1D1 / #111111 / #4A4D55 / #0F766E）が残っていない', !/#FFFFFF|#64686F|#D1D1D1|#111111|#4A4D55|#0F766E/i.test(themeCode))
+  check('chartTheme.ts: SERIES.earnings は #A8761F（系列5色は変えない。旧 #C08A2E は無い）', /earnings:\s*\{\s*color:\s*'#A8761F'/.test(theme) && !/color:\s*'#C08A2E'/.test(theme))
   check('chartTheme.ts: 他の4系列は変えていない（you #5681DC / ai #8E5BC4 / master #C26A2A / baseline #7C889B）',
     /you:\s*\{\s*color:\s*'#5681DC'/.test(theme) && /ai:\s*\{\s*color:\s*'#8E5BC4'/.test(theme) && /master:\s*\{\s*color:\s*'#C26A2A'/.test(theme) && /baseline:\s*\{\s*color:\s*'#7C889B'/.test(theme))
+  for (const [k, c] of [['you', '#5681DC'], ['ai', '#8E5BC4'], ['master', '#C26A2A'], ['baseline', '#7C889B'], ['earnings', '#A8761F']]) {
+    check(`chartTheme.ts: 系列 ${k} ${c} は面 #0F0F0F の上で図形 3:1 以上（${ratioRaw(c, TOKENS['--card'])}）`, ratioRaw(c, TOKENS['--card']) >= 3.0)
+  }
   const stock = stripTsComments(read('components/StockChart.tsx'))
-  check('StockChart: ローソク足は上げ＝中空（面 th.background＝--card 白・不透明）／下げ＝th.ink2 の塗り（--ink だと黒い壁）・輪郭と芯は th.ink',
+  check('StockChart: ローソク足は上げ＝中空（面 th.background＝--card #0F0F0F・不透明）／下げ＝th.ink2 の塗り・輪郭と芯は th.ink',
     /upColor:\s*th\.background,\s*downColor:\s*th\.ink2/.test(stock) && stock.includes('borderUpColor: th.ink, borderDownColor: th.ink') && stock.includes('wickUpColor: th.ink, wickDownColor: th.ink'))
   check('StockChart: ローソク足を緑・赤で塗り分けていない（--success / --danger を使わない）', !/upColor:\s*th\.(?:success|danger)|downColor:\s*th\.(?:success|danger)|#(?:16A34A|22C55E|DC2626|EF4444|3FA96F|F87171)/i.test(stock))
 }
 
 function motionChecks() {
   console.log('■ 動き（DECISIONS R4）')
-  const files: string[] = []
-  const walk = (dir: string) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name)
-      if (e.isDirectory()) {
-        if (e.name === 'node_modules' || e.name === '.next') continue
-        walk(p)
-      } else if (/\.(tsx?|css|mjs)$/.test(e.name)) files.push(p)
-    }
-  }
-  for (const d of ['app', 'components', 'lib']) walk(path.join(ROOT, d))
+  const files = walkFiles(['app', 'components', 'lib'], /\.(tsx?|css|mjs)$/)
   // 2026-09-25 S1b（レビュー指摘）: 旧は `infinite` の grep だけで、Tailwind の回り続ける既製クラス
   // （animate-spin / pulse / ping / bounce）を見ていなかった。正規表現を広げ、許可リスト（ファイル → 理由）を持つ。
   // 注釈は行数を保ったまま落とす（注釈に書いた「animate-pulse を使わない」を誤検知しないため）
@@ -436,7 +501,6 @@ function motionChecks() {
     const noBlock = s.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ''))
     return css ? noBlock : noBlock.replace(/(^|\s)\/\/[^\n]*/g, '$1')
   }
-  const rel = (f: string) => path.relative(ROOT, f).replace(/\\/g, '/')
   const hits = new Map<string, number[]>()
   for (const f of files) {
     const lines = stripKeepLines(fs.readFileSync(f, 'utf8'), f.endsWith('.css')).split('\n')
@@ -476,10 +540,22 @@ cssChecks()
 contrastChecks()
 navChecks()
 routeChecks()
+forbiddenColorChecks()
 logoChecks()
 chartChecks()
 motionChecks()
 
+console.log('')
+console.log('情報: S-D1（2026-11-16）で L1 版から変えた検査の一覧（reviewer 用）')
+console.log('  残した: data-theme が無い／トークン22個（名前の集合）／@theme inline 27 色／直書き色（#2DD4BF の文字・既製色）が無い／infinite が無い（R4 許可リスト）／')
+console.log('          viewport と :root の整合／FALLBACK がトークンと一致／NAV の href・label・順序／下部ナビ 3 列・番号なし／フッターの枠（R10）／')
+console.log('          app/(night)/layout の形／ホームの目印（S-D2 で差し替える）／ロゴの幾何が元と同一・元ファイル無傷／StockChart のローソク足／検算4件')
+console.log('  期待値を差し替えた: :root の22値・color-scheme dark・themeColor #000000／再現の数字（PLAN §4・SPEC §2-A）／コントラストの合成先（#F6F8FB → #000000・カードは #0F0F0F）／')
+console.log('          向き（brand-strong は brand より暗く差 1.3 以上）／ロゴ *-night.svg が正／SiteNav の帯（影 → 1px の線）・段のリンク・下部ナビの文字色／')
+console.log('          StockSearch の面と札／FALLBACK の値／旧値の不在（暗い地・明るい地の両方）／--radius-card 20px')
+console.log('  新しく足した: 純黒は --bg・--on-brand・--scrim だけ（§2-G 7）／文字トークンが #000000・#FFFFFF でない／リンク下線の規則（§2-G 6）／')
+console.log('          --muted が --surface・--brand-tint をカードに重ねた上で 4.5 以上（§2-G 8）／#6E6E73 の不在（§2-G 5）／backdrop-filter の不在（§2-G 12）／')
+console.log('          AuthMenu の文字ボタン／系列5色が面 #0F0F0F の上で 3:1／光の玉の芯の上の比（情報のみ・閾値は S-D2a）')
 console.log('')
 console.log(`PASS ${passed} 件 / FAIL ${failed} 件`)
 if (failed) process.exit(1)

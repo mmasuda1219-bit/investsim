@@ -1,9 +1,11 @@
 // チャートの系列色（components/chartTheme.ts の SERIES）の検査。
 //   $env:PATH = "C:\Program Files\nodejs;$env:PATH"; npx tsx scripts/check-chart-palette.ts
+//   npx tsx scripts/check-chart-palette.ts --mode card     # チャートの面 #0F0F0F（--card。S-D1 2026-11-16 以降）に固定
+//   npx tsx scripts/check-chart-palette.ts --mode light    # 地を #F6F8FB（L1 2026-10-12〜11-16 の明るい地。参考）に固定
 //   npx tsx scripts/check-chart-palette.ts --mode dark     # 地を #0A0C10（2026-09-24〜10-12 の暗い地。参考）に固定
-//   npx tsx scripts/check-chart-palette.ts --mode light    # 地を #F6F8FB（DESIGN.md §5-1・L1 2026-10-12 以降の既定の地）に固定
 //   npx tsx scripts/check-chart-palette.ts --bg "#123456"  # 任意の地で検査
-//   引数が無ければ app/globals.css の :root { --bg } を読む（:root が変わればそのまま追随する。いまは #F6F8FB＝--mode light と同じ）。
+//   引数が無ければ app/globals.css の :root { --bg } を読む（:root が変わればそのまま追随する。いまは #000000＝黒の地・S-D1）。
+//   黒の地では「既定（#000000）」と「--mode card（#0F0F0F）」の両方を回す（DESIGN.md §5-1）。
 //
 // ■ なぜ作ったか
 //   DESIGN.md §5-1 と chartTheme.ts はかつて「dataviz スキルの validate_palette.js（色覚多様性の検査）
@@ -71,8 +73,9 @@ function argValue(flag: string): string | undefined {
   const i = args.indexOf(flag)
   return i >= 0 ? args[i + 1] : undefined
 }
-/** --mode の固定値。light は DESIGN.md §5-1 の --bg（L1 2026-10-12 以降の正）、dark は 2026-09-24〜10-12 の暗い地（参考） */
-const MODE_BG: Record<string, string> = { light: '#F6F8FB', dark: '#0A0C10' }
+/** --mode の固定値。card はチャートの面 --card #0F0F0F（S-D1 2026-11-16 以降。地 #000000 は引数なしで :root から読む）、
+ *  light は L1（2026-10-12〜11-16）の明るい地、dark は 2026-09-24〜10-12 の暗い地（どちらも参考） */
+const MODE_BG: Record<string, string> = { card: '#0F0F0F', light: '#F6F8FB', dark: '#0A0C10' }
 
 // ── 色の型と解析（check-theme.ts と同じ流儀） ──────────────────────
 type RGB = [number, number, number] // 0..255 の sRGB
@@ -224,7 +227,7 @@ function resolveBackground(): { value: string; source: string; card: string | nu
   if (bgArg) return { value: bgArg, source: '--bg 引数', card: null }
   if (mode) {
     if (!(mode in MODE_BG)) {
-      console.error(`--mode は light か dark（受け取った値: ${mode}）`)
+      console.error(`--mode は card か light か dark（受け取った値: ${mode}）`)
       process.exit(2)
     }
     return { value: MODE_BG[mode], source: `--mode ${mode}`, card: null }

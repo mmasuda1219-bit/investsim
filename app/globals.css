@@ -6,7 +6,7 @@
    値を変えるときは DESIGN.md §5 を先に直し、ここを追随させる。
 
    ■ 2層構造（DESIGN.md §5「実装の置き場所」）
-     1. `:root`          … 生の値を1か所だけ置く（例 --brand: #0F766E）
+     1. `:root`          … 生の値を1か所だけ置く（例 --brand: #F5F5F7）
      2. `@theme inline`  … クラスにする登録（例 --color-brand: var(--brand)
                             → bg-brand / text-brand / hover:bg-brand-strong）
      以前は `@layer utilities` に .bg-surface 等を手書きしていたが、Tailwind v4 は
@@ -15,15 +15,14 @@
      61 か所の hover:text-ink 等があり、すべて無効だった）。
      `@theme inline` に登録すると Tailwind が状態付きも含めて生成する。
 
-   ■ 明るい地への復帰（L1・2026-10-12。正は DECISIONS.md 2026-10-12「地を明るい（#F6F8FB）に戻し、
-     2026-09-24 の暗転と 2026-09-25 の SV1a を覆す」）
-     2026-09-24 に地を #0A0C10 に暗転し、2026-09-25 SV1a で `:root` に一本化していた。オーナーが
-     noimosai.com の手法（余白・細い文字・1色・図で語る・淡いグラデーション・極薄ノイズ・すりガラス）を
-     採ると決め、この手法はすべて明るい地の上で設計されたもの（暗い地では区切り線の比 1.3 が成立しない）
-     なので土台を明るい地に戻した。トークンの個数は 22 のまま（値だけ置き換え）。明暗の切り替えは作らない
-     （明るい一本・DESIGN.md §9）。アクセントは青緑の色相を保ち、文字と塗りには深い段 #0F766E を使う。
-     明るい #2DD4BF は文字として使えない（地の上 1.75）ので、背景のにじみ（app/(night)/layout.tsx の生の値）と
-     図の強調点にだけ残す。★印は、DECISIONS の出発点の値からコントラスト実測で調整した値。理由は各行に。
+   ■ 黒の地（S-D1・2026-11-16。正は DECISIONS.md 2026-11-14「サイト全体を黒の地（#000）に切り替え…」と
+     docs/design/home-2026-11-14/SPEC.md §2-A）
+     オーナーが Claude Design で作った黒基調のホーム（Main/Phone.dc.html）を持ち込み、サイト全体を黒の地に切り替えると
+     決めた（2026-11-14 決定6）。2026-10-12 L1 の明るい地（#F6F8FB・青緑 #0F766E）を覆す。切り替えは SV1a（2026-09-25）・
+     L1 と同じ仕組み＝この `:root` の 22 個の値を差し替えるだけ。トークンの個数は 22 のまま、`@theme inline` の 27 色名も不変。
+     明暗の切り替え（data-theme）は作らない（黒一本・DESIGN.md §9）。ブランド色は無彩色（--brand は --ink と同じ #F5F5F7）に
+     なり、主ボタンは「白いピル・黒い文字」。意味の色（success / danger / warning）だけが有彩色。
+     ★印は、designer（SPEC §2-A）が PLAN の出発点からコントラスト実測で調整した値。理由は各行に。
 
    ■ 旧名（--accent 系・--panel）について
      2026-09-11 にブランド色をオレンジから紺青へ、グレーを暖色から青みへ転換した。
@@ -33,63 +32,62 @@
        --panel         → --card
        --accent        → --brand
        --accent-strong → --brand-strong
-       --accent-ink    → --brand   （旧: オレンジは文字色に使えず別色だった。
-                                     深い青緑は文字にも塗りにも使えるので同じ値）
-       --on-accent     → --on-brand（旧: 濃色文字 → 新: 白い文字）
+       --accent-ink    → --brand   （深い青緑のときから「文字にも塗りにも使える」同じ値。白でも同じ）
+       --on-accent     → --on-brand（黒の地では黒い文字）
 
-   ■ コントラスト比（WCAG 2.1 相対輝度式。半透明は #F6F8FB に α合成した実効色で比べる。
-     scripts/check-theme.ts が毎回同じ手順で計算し直すので、実測の正はその出力。2026-10-12 builder 実測）
+   ■ コントラスト比（WCAG 2.1 相対輝度式。半透明は地 #000000 に α合成した実効色で比べる。カードの上に重ねるときは
+     #0F0F0F に合成（括弧内）。scripts/check-theme.ts が毎回同じ手順で計算し直すので、実測の正はその出力。2026-11-16 builder 実測）
      要件: 文字 4.5:1 以上／部品の輪郭 3:1 以上／区切り線 1.3:1 以上
-       --ink        on bg 17.75 / card 18.88 / surface 16.25 / brand-tint 15.85
-       --ink-2      on bg 7.95 / card 8.45 / surface 7.27 / brand-tint 7.10
-       --muted      on bg 5.26 / card 5.60 / surface 4.82
-       --brand      on bg 5.14 / card 5.47 / surface 4.71 / brand-tint 4.59（ぎりぎり。L2 の未決）
-       --brand-strong on bg 7.13 / card 7.58
-       --on-brand   on --brand 5.47 / --brand-strong 7.58
-       --focus      on bg 17.75 / card 18.88 / surface 16.25
-       --success    on bg 5.02 / card 5.34 / success-tint 4.77
-       --danger     on bg 5.19 / card 5.52 / danger-tint 4.82
-       --warning-ink on bg 5.95 / card 6.33 / warning-tint 5.75
-       --border-input on bg 3.33 / card 3.55 / surface 3.05
-       --border     on bg 1.52 / card 1.62 / surface 1.40（区切り線 1.3 以上）
-       --rule-line  on bg 1.38 / card 1.47（--surface の上は 1.26 で不足 → 使わない）
-       --axis       on bg 2.65 / card 2.82（図形の線だけ。部品 3:1 には届かないので文字には使わない）
-       --card vs bg 1.06（単独では地と見分けにくい → 必ず --border と対で使う）／--surface vs bg 1.09
+       --ink        on bg 19.29 / card 17.60 / surface 16.92（14.61） / brand-tint 15.98（13.72）
+       --ink-2      on bg 8.16 / card 7.45 / surface 7.16（6.19） / brand-tint 6.77（5.81）
+       --muted      on bg 6.44 / card 5.88 / surface 5.65（4.88） / brand-tint 5.34（4.58）
+       --brand      on bg 19.29 / card 17.60（--ink と同値）
+       --brand-strong on bg 13.80 / card 12.60 ／ --brand との差 1.40（ホバーが見える下限 1.3 以上）
+       --on-brand   on --brand 19.29 / --brand-strong 13.80
+       --focus      on bg 21.00 / card 19.17 / surface 18.42
+       --success    on bg 10.39 / card 9.48 / success-tint 7.94
+       --danger     on bg 7.57 / card 6.91 / danger-tint 6.32
+       --warning-ink on bg 14.88 / card 13.58 / warning-tint 10.99
+       --border-input on bg 4.43 / card 4.53 / surface 3.89
+       --border     on bg 1.55 / card 1.69 / surface 1.36（区切り線 1.3 以上）
+       --rule-line  on bg 1.44 / card 1.56（--surface の上は 1.27 で不足 → 使わない）
+       --axis       on bg 3.39 / card 3.54（図形の線だけ。文字には使わない）
+       --card vs bg 1.10（単独では地と見分けにくい → 必ず --border と対で使う）／--surface vs bg 1.14
    ──────────────────────────────────────────────────────────────────── */
 :root {
-  /* 面（背景）。地とカードは不透明。--surface と --brand-tint は地にかけた薄い膜（半透明）。 */
-  --bg:            #F6F8FB;                    /* ページの地。半透明のトークンはこの上に合成される前提 */
-  --card:          #FFFFFF;                    /* 手前の白い紙。地との差は 1.06 で単独では見分けにくいので必ず --border と対で使う */
-  --surface:       rgb(0 0 0 / .04);           /* ★役割が再反転: 暗い地の「一段明るい面」ではなく「一段くぼんだ面」。表の見出し行・入力の下地・押せない状態・骨組み・ホバー。浮かせるものには使わない（--card＋shadow-float） */
-  --brand-tint:    rgb(13 148 136 / .10);      /* 「いまいる場所」「選択中」の薄い下地 */
+  /* 面（背景）。地とカードは不透明。--surface と --brand-tint は地にかけた薄い白い膜（半透明）。 */
+  --bg:            #000000;                    /* ページの地。純黒を使ってよいのは地・--on-brand・--scrim の元の色だけ（DESIGN.md §8） */
+  --card:          #0F0F0F;                    /* 手前の面。地との差は 1.10 で単独では見分けにくいので必ず --border と対で使う。透けない */
+  --surface:       rgb(255 255 255 / .08);     /* 一段明るい面。表の見出し行・入力の下地・押せない状態・骨組み・カードの中の行のホバー。地の上 #141414（1.14）／カードの上 #222222（1.20）。浮かせるものには使わない（--card＋--border） */
+  --brand-tint:    rgb(255 255 255 / .10);     /* 「いまいる場所」「選択中」の薄い下地。地の上 #1A1A1A（1.21）／カードの上 #272727（1.28） */
 
-  /* 文字。純黒 #000000 は本文に使わない（--ink #111 が下限・DECISIONS 2026-10-12 不変条件） */
-  --ink:           #111111;                    /* 本文・見出し・金額。損益の数字もこれ（DECISIONS 2026-09-24「損益から色を外す」は明るい地でも維持） */
-  --ink-2:         #4A4D55;                    /* 説明文 */
-  --muted:         #64686F;                    /* 補足・ラベル・注記・免責。★手法の参考値 #9A9DA5 は地の上 2.55 で文字 4.5 未達（免責が読めない＝R7 違反）→ #64686F で 5.26 */
+  /* 文字。純黒 #000000 は本文に使わない（--ink が白側の本文色）。純白 #FFFFFF も本文に使わない（--ink #F5F5F7 が上限） */
+  --ink:           #F5F5F7;                    /* 本文・見出し・金額。損益の数字もこれ（DECISIONS 2026-09-24「損益から色を外す」は黒の地でも維持） */
+  --ink-2:         #A1A1A6;                    /* 説明文。地の上 8.16 */
+  --muted:         #8E8E93;                    /* 補足・ラベル・注記・免責。地の上 6.44。★手本の注記色 #6E6E73 は地の上 4.14 で文字 4.5 未達（免責が読めない＝R7 違反）→ 使わない */
 
-  /* ブランド（青緑の深い段）。塗りは主ボタンだけ。文字・線は現在地・選択中・リンク */
-  --brand:         #0F766E;                    /* 地の上 5.14。明るい #2DD4BF は 1.75 で文字に使えないため、にじみと図の強調点にだけ残す */
-  --brand-strong:  #115E59;                    /* 主ボタンのホバー・押下。★向きが反転: 明るい地では「明るく」ではなく「濃く」がホバーの方向 */
-  --on-brand:      #FFFFFF;                    /* 青緑の塗りの上の文字 */
-  --focus:         #111111;                    /* キーボード操作時の枠。選択中の青緑と混同させないため --ink と同じ黒。色相を増やさない */
+  /* ブランド（無彩色の白）。塗りは主ボタンだけ（白いピル）。文字・線は現在地・選択中・リンク */
+  --brand:         #F5F5F7;                    /* --ink と同値。地の上 19.29 */
+  --brand-strong:  #D1D1D6;                    /* 主ボタンのホバー・押下（黒の地では「少し沈める」方向）。★PLAN の #FFFFFF は --brand との差 1.09 でホバーが見えない → 1.40 にする。黒文字 13.80 */
+  --on-brand:      #000000;                    /* 白い塗りの上の文字。純黒を使うのはボタンの短い語だけ（本文には使わない） */
+  --focus:         #FFFFFF;                    /* キーボード操作時の枠。地の上 21.0。色相を増やさない */
 
   /* 意味の色。役割を限定している（損益には使わない・DESIGN.md §4 P8・§6-4） */
-  --success:       #177A4F;                    /* 「記録した・保存できた」の完了だけ */
-  --success-tint:  #E9F5EF;                    /* ★半透明 rgb(23 122 79 / .12) は上の --success が 4.27 で文字 4.5 未達 → 2026-09-11 の不透明な薄緑に戻す（4.77） */
-  --danger:        #C03535;                    /* 入力の誤り・取り消せない操作だけ */
-  --danger-tint:   #FBECEC;                    /* ★同上（半透明 .12 は 4.36 で未達）→ 不透明な薄赤に戻す（4.82） */
-  --warning-ink:   #8A5300;                    /* 注意（データが古い・取得できなかった等）。青緑より濃く保ち、注意が画面で光らないようにする */
-  --warning-tint:  #FDF3E1;                    /* 2026-09-11 の値のまま（--warning-ink が上で 5.75。検査の検算にも使う） */
+  --success:       #30D158;                    /* 「記録した・保存できた」の完了だけ。地の上 10.39 */
+  --success-tint:  #0E2616;                    /* 不透明な暗い緑。上の --success が 7.94 */
+  --danger:        #FF6B6B;                    /* 入力の誤り・取り消せない操作だけ。地の上 7.57。記入例の赤ペンには使わない（Q5） */
+  --danger-tint:   #2B1212;                    /* 不透明な暗い赤。上の --danger が 6.32 */
+  --warning-ink:   #FFD60A;                    /* 注意（データが古い・取得できなかった等）。地の上 14.88。--brand より輝度が低い（光らせない） */
+  --warning-tint:  #2A2405;                    /* 不透明な暗い黄。上の --warning-ink が 10.99 */
 
   /* 線。カードと地の差が小さいので、面の境目はこの線が担う */
-  --border:        rgb(0 0 0 / .18);           /* カードの輪郭・行の区切り。★手法の参考値 黒 5〜8% は 1.11〜1.20 で区切り線 1.3 未達 → .18 で 1.52（--surface の上でも 1.40） */
-  --border-input:  rgb(0 0 0 / .45);           /* 入力欄・副ボタンの輪郭（部品 3:1 以上。--surface の上 3.05） */
-  --axis:          rgb(0 0 0 / .38);           /* 数直線の軸・目盛り（図形の線だけ。文字には使わない）。2026-09-18 */
-  --rule-line:     rgb(0 0 0 / .14);           /* ノートの罫・レールの縦線・表の行の区切り。--bg と --card の上だけ（--surface の上は 1.26 で不足）。2026-09-18 */
+  --border:        rgb(255 255 255 / .18);     /* カードの輪郭・行の区切り。★手本の白 12% は 1.27 で区切り線 1.3 未達 → .18 で 1.55（--surface の上でも 1.36） */
+  --border-input:  rgb(255 255 255 / .45);     /* 入力欄・副ボタンの輪郭（部品 3:1 以上。--surface の上 3.89） */
+  --axis:          rgb(255 255 255 / .38);     /* 数直線の軸・目盛り（図形の線だけ。文字には使わない）。地の上 3.39 */
+  --rule-line:     rgb(255 255 255 / .16);     /* ノートの罫・レールの縦線・表の行の区切り。--bg と --card の上だけ（--surface の上は 1.27 で不足） */
 
-  /* モーダルの下敷き。ほぼ黒を 55% で敷く（明るい地では 72% だと真っ暗になり、下の文脈が消える） */
-  --scrim:         rgb(17 19 23 / .55);
+  /* モーダルの下敷き。黒を 72% で敷く。浮かせる面は影ではなく縁の線（--border）で見せる（黒の地では影が見えない） */
+  --scrim:         rgb(0 0 0 / .72);
   /* 浮いているものの影（--shadow-float）は @theme inline 側に生値で置く。
      ここに同名で置くと @theme 側が自己参照になるため。 */
 
@@ -104,10 +102,10 @@
      読み込みは app/layout.tsx の import 側で行う。 */
   --font-jp: 'Noto Sans JP Variable';
 
-  /* フォーム部品（select・input[type=number]・スクロールバー）を明るい色で描画させる。
-     端末の設定に追随させる（light dark）と、端末がダークモードのときに暗い select が白い地の上に浮く。
-     <meta name="color-scheme"> は app/layout.tsx の viewport.colorScheme が同じ 'light' を出す（両方そろえること）。 */
-  color-scheme: light;
+  /* フォーム部品（select・input[type=number]・スクロールバー）を暗い色で描画させる。
+     端末の設定に追随させる（light dark）と、端末がライトモードのときに白い select が黒い地の上に浮く。
+     <meta name="color-scheme"> は app/layout.tsx の viewport.colorScheme が同じ 'dark' を出す（両方そろえること）。 */
+  color-scheme: dark;
 }
 
 /* ── Tailwind への登録 ──────────────────────────────────────────────────
@@ -144,12 +142,13 @@
   --color-warning-tint: var(--warning-tint);
   --color-scrim:        var(--scrim);
 
-  /* 角丸 → rounded-field / rounded-card（DESIGN.md §5-4） */
+  /* 角丸 → rounded-field / rounded-card（DESIGN.md §5-4。3種類: 札と入力欄 6px・カード 20px・ボタンはピル 999px）。
+     カードは S-D1（2026-11-16）で 12px → 20px（SPEC §2-A）。 */
   --radius-field: 6px;
-  --radius-card:  12px;
+  --radius-card:  20px;
 
   /* 影 → shadow-float（DESIGN.md §5-5）。浮いているもの（シート・トースト・メニュー・検索の候補）用。
-     明るい地では黒い影がそのまま機能するので1枚（暗い地で要った「1px の白い縁」の2枚目は外した）。
+     黒の地では影はほとんど見えないので、浮かせる面は必ず border border-border と組む（SPEC §2-A）。値は据え置き・1枚。
      生値をここに置く（:root と同名にすると自己参照になるため）。Tailwind v4.3 の @theme inline は
      生値をユーティリティに埋め込む（.shadow-float は `--tw-shadow: 0 24px 60px …` と展開される。
      2026-09-25 builder が @tailwindcss/node の compile() で実測）。 */
@@ -204,12 +203,23 @@ body {
   line-height: 1.7;
 }
 
+/* ── 文字リンクの下線（S-D1・2026-11-16。SPEC §2-A「4つの状態」の文字リンク）────
+   黒の地では --brand が --ink と同じ白なので、色だけではリンクが本文と見分けられない。
+   トークンの色クラス（text-brand と旧名 text-accent / text-accent-ink）を持つ <a> に、
+   1px・.2em 下げた --border-input の下線を一律で引き、ホバーで currentColor（文字と同じ白）にする。
+   現在地（aria-current）のリンクには引かない（ナビの現在地は太字と下地で示す）。
+   @layer base に置くので、使う側の underline / no-underline（utilities 層）が勝つ。 */
+@layer base {
+  a:is(.text-brand,.text-accent,.text-accent-ink):not([aria-current]){text-decoration-line:underline;text-decoration-thickness:1px;text-underline-offset:.2em;text-decoration-color:var(--border-input)}
+  a:is(.text-brand,.text-accent,.text-accent-ink):not([aria-current]):hover{text-decoration-color:currentColor}
+}
+
 /* ── 暫定: 主ボタンのホバー ──────────────────────────────────────────
    旧 globals.css にあった .bg-accent:hover の濃色化を、旧名を使う 16 か所の
    ボタンが hover を失わないよう一時的に残す。切り分け2以降で各ボタンを
    `bg-brand hover:bg-brand-strong` に置き換えたら、このブロックごと撤去する。
-   --accent-strong は --brand-strong（#115E59＝地より濃い方向）に解決されるので、
-   明るい地では「押すと濃くなる」通常のホバーになる。 */
+   --accent-strong は --brand-strong（#D1D1D6＝白いピルを少し沈める方向）に解決されるので、
+   黒の地でも「押すと沈む」通常のホバーになる。 */
 @layer utilities {
   .bg-accent:hover { background-color: var(--accent-strong); }
 }

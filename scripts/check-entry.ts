@@ -402,8 +402,10 @@ check('RecordView: 見出しは「買ったときに書いたこと」・【見�
 check('書く: 主ボタン /trade「1件目のメモを書く」（ヒーローと同じ文言・同じ形）', /<Link href="\/trade" className=\{s\.button\}>1件目のメモを書く<\/Link>/.test(stWrite))
 check('書く: 淡い青緑の面（s.wash）はこの節の1か所だけ・--wash の参照も home.module.css の .wash の1か所だけ',
   /<li className=\{`\$\{s\.section\} \$\{s\.stage\} \$\{s\.wash\}`\} data-stage="write"/.test(page) && count(page, 's.wash') === 1 && count(homeCss, 'var(--wash)') === 1 && /\.wash \{[^}]*background: var\(--wash\);/.test(homeCss))
-check('home.module.css: --wash は color-mix で白（--card）に青緑（--brand）12%（直の色値を書かない）・面は角丸 16・内側 20px（768px 以上 40px）',
-  homeCss.includes('--wash: color-mix(in srgb, var(--card), var(--brand) 12%);') && /\.wash \{[^}]*padding: 20px;[^}]*border-radius: var\(--radius-face\);/.test(homeCss) && homeCss.includes('.wash { padding: 40px; }'))
+// 2026-11-16 S-D1（黒の地）: 12% → 8%。黒の地では 12%（#2B2B2B）の上で --muted が 4.37 と文字 4.5 を割るため。8% で 4.91・地との段差 1.30。
+// S-D2a で home.module.css を作り直すまでの一時的な最小変更（下の「面の上の文字のコントラスト」の計算が正）
+check('home.module.css: --wash は color-mix で面（--card）にブランド色（--brand）8%（直の色値を書かない）・面は角丸 16・内側 20px（768px 以上 40px）',
+  homeCss.includes('--wash: color-mix(in srgb, var(--card), var(--brand) 8%);') && /\.wash \{[^}]*padding: 20px;[^}]*border-radius: var\(--radius-face\);/.test(homeCss) && homeCss.includes('.wash { padding: 40px; }'))
 check('書く: --wash の面の上に --brand の文字を置かない（.wash を含むセレクタに color: var(--brand) が無い・必須の印 s.required を出さない）',
   homeCssBlocks.filter(b => b.selector.includes('.wash')).every(b => !/(?:^|[^-])color:\s*var\(--brand/.test(b.body)) && !stWrite.includes('s.required') && !/text-brand/.test(stWrite) && /\.textLink \{[^}]*color: var\(--ink\)/.test(homeCss))
 
@@ -513,7 +515,7 @@ check('home.module.css: 小さな上書きラベルを作らない（uppercase �
 check('home.module.css: 節の間は空白だけ（--gap-section 96px／128px）', homeCss.includes('--gap-section: 96px;') && homeCss.includes('--gap-section: 128px;') && homeCss.includes('.section { margin-top: var(--gap-section); }'))
 check('home.module.css: アクセント（--brand）はボタンと断片の内側、ほかは .page の --wash の宣言1か所だけ（見出し・線・下線に使わない）',
   homeCssBlocks.filter(b => /var\(--brand\)/.test(b.body)).every(b => /^\.button|data-ui/.test(b.selector) || b.selector.includes('.button')
-    || (b.selector === '.page' && count(b.body, 'var(--brand)') === 1 && b.body.includes('--wash: color-mix(in srgb, var(--card), var(--brand) 12%);'))))
+    || (b.selector === '.page' && count(b.body, 'var(--brand)') === 1 && b.body.includes('--wash: color-mix(in srgb, var(--card), var(--brand) 8%);'))))
 check('globals.css: :root のトークン（22個）は変えない（ホーム専用の寸法は home.module.css に閉じる）', count(between(css, ':root {', '\n}'), /^\s{2}--[a-z-]+:/gm) === 22 + 5 && !css.includes('--step-') && !css.includes('--anchor') && !css.includes('--wash') && !css.includes('--radius-face'))
 
 console.log('■ 明朝（h1・h2 だけ。読み込みは app/(night)/layout.tsx の1行）')

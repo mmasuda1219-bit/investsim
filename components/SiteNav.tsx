@@ -64,13 +64,13 @@ function isActive(path: string, href: string) {
 export function SiteNav() {
   const path = usePathname()
   // 見た目の土台は :root 一本（DESIGN.md §9）。S1a のあいだ `/` にいるときだけ data-theme="night" を付けて
-  // ロゴを出し分けていた分岐は SV1a（2026-09-25）で撤去済み。L1（2026-10-12）で地を明るい #F6F8FB に戻したので、
-  // 全ページで元のロゴ（public/logo.svg / logo-mark.svg）に戻した。暗い地用の *-night.svg は削除せず残す。
+  // ロゴを出し分けていた分岐は SV1a（2026-09-25）で撤去済み。S-D1（2026-11-16）で地を黒 #000000 に切り替えたので、
+  // 全ページで暗い地用のロゴ（public/logo-night.svg / logo-mark-night.svg。文字 #EEF1F5 は地の上 18.54）を使う。
+  // 明るい地用の元ファイル（logo.svg / logo-mark.svg）は削除せず残す（戻すときのため）。
 
-  // 先頭（scrollY 0）にいるかどうか。帯の境目は線ではなく影で作り、先頭では影を消す（L2・2026-10-14）
+  // 先頭（scrollY 0）にいるかどうか。黒の地では影が見えないので、帯の境目はスクロールされているときだけ
+  // 1px の --border の下線で作り、先頭では透明にする（S-D1・SPEC §2-D 3。L2 の「影で境目」を黒の地用に読み替え）
   const [scrolled, setScrolled] = useState(false)
-  // スティッキーバーは「本当に浮いているもの」なので影を持ってよい（design-taste-frontend の規則。inspect.mjs も overlay として数える）
-  const HEADER_SHADOW = 'shadow-[0_1px_3px_-1px_rgb(0_0_0_/_.12)]' // taste-skill-ignore: sticky bar
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 0)
     onScroll()
@@ -80,23 +80,21 @@ export function SiteNav() {
 
   return (
     <>
-      {/* bg-panel（= --card・白）の帯。地は <body> の bg-background（globals.css の --bg）。
-          L2（2026-10-14・DECISIONS.md 同日 決定(2)③⑤）: 1px の下線とすりガラス（背景のぼかし）を落とした。
-          帯はスティッキーバー＝本当に浮いているものなので、境目は影で作る（design-taste-frontend の規則内。
-          「影は本当に浮いているもの＝メニュー・ダイアログ・スティッキーバーだけ」）。先頭にいるときは影なし、
-          スクロールされているときだけ控えめな1枚（0 1px 3px -1px 黒 12%）。背景のぼかしは --card が不透明な白なので
-          もともと効いておらず、外しても見た目は変わらない。 */}
-      <header className={`sticky top-0 z-40 bg-panel transition-shadow duration-150 ${scrolled ? HEADER_SHADOW : ''}`}>
+      {/* bg-background（= --bg・黒）の帯。地と同じ色なので、帯と本文の境目は 1px の下線で作る。
+          S-D1（2026-11-16・SPEC §2-D 3）: 黒の地では影（L2・2026-10-14 の「スクロール時だけ控えめな1枚」）が見えないので、
+          スクロールされているときだけ border-border の下線、先頭にいるときは border-transparent（線の有無で高さが変わらないよう
+          常に border-b を持つ）。すりガラス（背景のぼかし）は L2 で落としたまま戻さない（R11・SPEC §2-G 12）。 */}
+      <header className={`sticky top-0 z-40 bg-background border-b transition-colors duration-150 ${scrolled ? 'border-border' : 'border-transparent'}`}>
         <div className="max-w-screen-2xl mx-auto px-4 py-2.5 flex items-center gap-4">
-          {/* ロゴ（2026-09-11 オーナー提供のデザインをベクター化した public/logo.svg が元）。
+          {/* ロゴ（2026-09-11 オーナー提供のデザインをベクター化した public/logo.svg が元。黒の地では色だけ差し替えた
+              *-night.svg＝文字 #EEF1F5（地の上 18.54）・マークの始点 #2566B2（3.62・図形 3:1）・#0B8C8E（5.16））。
               スマホ幅はマークだけにする。ヘッダには検索とログインも並ぶので、文字まで入れると
-              390px で横にはみ出す（2bd216a と同種の事故）。
-              明るい地では元ファイルの文字（#0D1725・地の上 16.92）がそのまま読める。 */}
+              390px で横にはみ出す（2bd216a と同種の事故）。 */}
           <Link href="/" className="shrink-0 flex items-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.svg" alt="InvestSim" width={143} height={28} className="hidden sm:block h-7 w-auto" />
+            <img src="/logo-night.svg" alt="InvestSim" width={143} height={28} className="hidden sm:block h-7 w-auto" />
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-mark.svg" alt="InvestSim" width={25} height={28} className="sm:hidden h-7 w-auto" />
+            <img src="/logo-mark-night.svg" alt="InvestSim" width={25} height={28} className="sm:hidden h-7 w-auto" />
           </Link>
 
           {/* スマホでは下部ナビに任せるので隠す */}
@@ -109,10 +107,12 @@ export function SiteNav() {
                   href={href}
                   title={hint}
                   aria-current={active ? 'page' : undefined}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
+                  // 段のリンク（SPEC §2-D 3）: ふだんは --ink-2 でホバーで --ink（地の上で bg-surface のホバーは差 1.04 で見えないので
+                  // 文字の明るさで示す）。現在地は丸い下地 --brand-tint＋--ink＋太字（font-medium は外した。太さは 400/600 の2段）
+                  className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap transition-colors ${
                     active
-                      ? 'bg-surface text-ink'
-                      : 'text-muted hover:text-ink-2 hover:bg-surface'
+                      ? 'bg-brand-tint text-ink font-semibold'
+                      : 'text-ink-2 hover:text-ink'
                   }`}
                 >
                   {/* 「● 運用中」の常時点灯は撤去（DESIGN.md §6-7: 状態表示は実際にその
@@ -145,12 +145,12 @@ export function SiteNav() {
  * スクロールで隠さない（監視中にナビが消えるのは不安を生む）。
  */
 function BottomNav({ path }: { path: string }) {
-  // 下部ナビは常に内容の上に浮いている（fixed）ので、境目は線ではなく上向きの控えめな影で作る（L2・2026-10-14。ヘッダーと同じ規則）
-  const BOTTOM_SHADOW = 'shadow-[0_-1px_3px_-1px_rgb(0_0_0_/_.12)]' // taste-skill-ignore: fixed bar
+  // 下部ナビは常に内容の上に浮いている（fixed）。黒の地では影が見えないので、境目は 1px の --border の上線（S-D1・SPEC §2-D 3。
+  // L2・2026-10-14 の「上向きの控えめな影」を黒の地用に読み替え）
   return (
     <nav
       aria-label="メインナビゲーション"
-      className={`md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-3 bg-panel ${BOTTOM_SHADOW} pb-[env(safe-area-inset-bottom)]`}
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-3 bg-background border-t border-border pb-[env(safe-area-inset-bottom)]"
     >
       {NAV.map(({ href, label, hint }) => {
         const active = isActive(path, href)
@@ -162,8 +162,8 @@ function BottomNav({ path }: { path: string }) {
             // gap は置かない（段の番号を全廃して並ぶのは呼び名1つだけ。sr-only の説明文は position:absolute で
             // flex の流れから外れるので、gap-0.5 は何にも効いていなかった＝2026-10-20 レビュー S6）
             className={`flex flex-col items-center justify-center h-14 text-xs leading-tight transition-colors ${
-              // 現在地は --brand（旧 emerald は 2026-09-11 以前のブランド色の残り。DESIGN.md §10 P1）
-              active ? 'text-brand font-semibold' : 'text-muted'
+              // 現在地は --brand（旧 emerald は 2026-09-11 以前のブランド色の残り。DESIGN.md §10 P1）。他は --ink-2（S-D1・SPEC §2-D 3）
+              active ? 'text-brand font-semibold' : 'text-ink-2'
             }`}
           >
             {/* 段の番号（{i + 1}）は 2026-10-19 に全廃した（DESIGN.md §6-7・§10-00。ホームが L2 で番号を

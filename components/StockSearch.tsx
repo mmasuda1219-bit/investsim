@@ -54,7 +54,9 @@ export function StockSearch() {
   // 狭い画面でヘッダごと右にはみ出す（全ページに横スクロールが出る原因になる）。
   return (
     <div ref={wrapperRef} className="relative w-full min-w-0 max-w-lg">
-      <div className="flex min-w-0 items-center gap-2 bg-panel border border-border rounded-lg px-3 sm:px-4 py-2">
+      {/* 入力欄の外枠（S-D1・2026-11-16・SPEC §2-D 5）: 面 --card・輪郭は入力欄の線 --border-input（部品 3:1 以上。--border は 1.55 で
+          入力欄の輪郭には足りない）・角丸は札と入力欄の 6px（rounded-field） */}
+      <div className="flex min-w-0 items-center gap-2 bg-card border border-border-input rounded-field px-3 sm:px-4 py-2">
         <svg className="w-4 h-4 text-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
         </svg>
@@ -75,16 +77,15 @@ export function StockSearch() {
 
       {open && results.length > 0 && (
         // 浮いているもの（検索候補。DESIGN.md §6-6 で囲いを許す3つのうちの1つ）。
-        // 面は唯一の不透明な --bg にし、行を --card で載せる（night の --card は白 3.5% の半透明なので、
-        // それだけでは下の文字が透けて読めない。明るい地では --card が白で行が面を覆うので見た目は従来どおり）。
-        // 影は Tailwind 既定の shadow-xl（黒。暗い地で見えない）ではなく shadow-float（DESIGN §5-5。
-        // night では影＋1px の白い縁の2枚重ね）。行のホバーは他の部品と同じ --surface（旧 hover:bg-border は
-        // 線の色を面に流用していた）。
-        <ul className="absolute top-full mt-1 w-full bg-background border border-border rounded-lg overflow-hidden z-50 shadow-float">
+        // S-D1（2026-11-16・SPEC §2-D 5）: 面は不透明な --card（#0F0F0F・透けない）＋1px --border＋shadow-float。
+        // 黒の地では影がほとんど見えないので、浮いている印は縁の線が担う（SPEC §2-A）。行は透明で、ホバーだけ --surface
+        // （カードの上 #222222・差 1.20。旧 hover:bg-border は線の色を面に流用していた）。影は Tailwind 既定の
+        // shadow-xl ではなく shadow-float（DESIGN §5-5）。
+        <ul className="absolute top-full mt-1 w-full bg-card border border-border rounded-field overflow-hidden z-50 shadow-float">
           {results.map((r) => (
             <li key={r.symbol}>
               <button
-                className="w-full flex items-center justify-between px-4 py-3 bg-card hover:bg-surface transition-colors text-left"
+                className="w-full flex items-center justify-between px-4 py-3 bg-transparent hover:bg-surface transition-colors text-left"
                 onClick={() => select(r.symbol)}
               >
                 <div>
@@ -92,8 +93,9 @@ export function StockSearch() {
                   <span className="text-ink-2 text-sm ml-2">{r.name}</span>
                 </div>
                 {/* 市場の札は無彩色（DESIGN.md §6-5）。旧の既製色（東証＝赤・US＝青）は暗い地で明るく光るのでやめた。
-                    東証／US の区別は文字で伝わる（色だけに頼らない）。 */}
-                <span className="text-xs px-2 py-0.5 rounded bg-surface text-ink-2">
+                    東証／US の区別は文字で伝わる（色だけに頼らない）。S-D1: 塗り（bg-surface）をやめて 1px --border の輪郭だけ
+                    （無彩色の札の形・SPEC §2-E。ホバー面 --surface と札の塗りが同じ色にならないように）。 */}
+                <span className="text-xs px-2 py-0.5 rounded-field border border-border text-ink-2">
                   {r.market === 'JP' ? '東証' : 'US'}
                 </span>
               </button>

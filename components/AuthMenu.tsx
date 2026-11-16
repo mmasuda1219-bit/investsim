@@ -55,8 +55,10 @@ export function AuthMenu() {
 
   if (!user) {
     // shrink-0 で自分の幅を守る。ヘッダの幅が足りないときは、隣の検索ボックスが縮む。
+    // S-D1（2026-11-16・SPEC §2-D 4）: 白い塗り（bg-accent）をやめて文字ボタンに。黒の地では主ボタンが白いピルなので、
+    // ヘッダーにも白い塗りを置くと1画面に主ボタンが2つに見える。押せる範囲は min-h-11（44px）で確保。
     return (
-      <LoginLink className="shrink-0 px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap bg-accent text-on-accent transition-colors" />
+      <LoginLink className="shrink-0 inline-flex min-h-11 items-center rounded-full px-3 text-sm text-ink-2 hover:text-ink" />
     )
   }
 
@@ -74,7 +76,8 @@ export function AuthMenu() {
           referrerPolicy="no-referrer"
         />
       ) : (
-        <div className="w-7 h-7 rounded-full bg-accent text-on-accent text-xs font-bold flex items-center justify-center">
+        // S-D1（2026-11-16・reviewer S1）: 白い塗り（bg-accent）をやめて輪郭だけ。ヘッダーに白い塗りを置かない（SPEC §2-D 4 の趣旨）
+        <div className="w-7 h-7 rounded-full border border-border-input text-ink text-xs font-bold flex items-center justify-center">
           {name.charAt(0).toUpperCase()}
         </div>
       )}
@@ -83,7 +86,8 @@ export function AuthMenu() {
         onClick={signOut}
         title="ログアウト"
         aria-label="ログアウト"
-        className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface transition-colors"
+        // S-D1（reviewer S2）: 最小タップ領域 44px（min-h-11 min-w-11・DESIGN.md §8）。アイコンは中央そろえ
+        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-surface transition-colors"
       >
         <LogOut className="w-4 h-4" />
       </button>
