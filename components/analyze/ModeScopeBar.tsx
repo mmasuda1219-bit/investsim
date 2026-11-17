@@ -75,10 +75,10 @@ function ChipGroup<T extends string>({ options, value, onChange, labelledBy }: G
             disabled={opt.disabled}
             className={`min-h-11 rounded-field border px-3 py-2 text-small font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 ${
               selected
-                ? 'border-brand bg-brand-tint text-brand'
+                ? 'border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand'
                 : opt.disabled
                   ? 'border-border bg-surface text-muted cursor-not-allowed'
-                  : 'border-border-input bg-card text-ink hover:bg-surface'
+                  : 'border-border-input bg-transparent text-ink hover:border-ink'
             }`}
           >
             {opt.label}

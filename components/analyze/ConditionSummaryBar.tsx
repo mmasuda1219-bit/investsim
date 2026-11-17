@@ -4,7 +4,8 @@
 // 銘柄・初期資金入力／各モードパネル／読者プロファイル）を1行のサマリー帯に
 // 圧縮するための表示専用コンポーネント。
 //
-// 3c-1（2026-09-14）: 枠線をやめ、灰の地に載る白い帯（DESIGN.md §6-6 A アプリ型）に
+// S-D4（2026-11-17）: 面は輪郭 1px つきの黒い面（bg-card border border-border rounded-card。黒の地では線が無いと境目が読めない）。
+// 3c-1（2026-09-14・当時）: 枠線をやめ、灰の地に載る白い帯（DESIGN.md §6-6 A アプリ型）に
 // した。「条件を編集」は枠付きボタンから §6-1 の文字ボタンへ。
 //
 // このコンポーネント自体はロジックを持たない（何を表示するか・どの項目を
@@ -24,7 +25,7 @@ export interface ConditionSummaryBarProps {
 
 export default function ConditionSummaryBar({ items, onEdit }: ConditionSummaryBarProps) {
   return (
-    <div className="bg-card rounded-card px-4 py-2 min-h-14 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+    <div className="bg-card border border-border rounded-card px-5 py-2 sm:px-6 min-h-14 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <p className="text-small text-ink-2 min-w-0">
         {items.map((item, i) => (
           <span key={i}>

@@ -10,7 +10,7 @@
 // ことで、「本人が買う」という断定をAIができない構造を維持する）。
 //
 // 3c-1（2026-09-14）: 注意・信念・注記の小箱（色付きの枠）をやめ、DESIGN.md §6-6 の
-// A アプリ型にした＝見出しは帯の外（small/muted）、中身は枠線の無い白い帯、
+// A アプリ型にした＝見出しは帯の外（small/muted）、中身は1つの帯（S-D4 2026-11-17 から、輪郭 1px つきの黒い面＝bg-card border border-border rounded-card）、
 // 箇条は文字の左端から始まる1本の線で区切る行。モデル選択の3列の箱は、名前だけの
 // 選択肢なので §6-18 の選択チップにした（radio の name / onChange は不変・sr-only）。
 // 信念は「目立つ表示」の意図を保つため、他の帯より一段大きい body/--ink で書く。
@@ -33,9 +33,13 @@ export interface InvestorModelPickerProps {
 }
 
 // §6-18 選択チップ。中の radio は sr-only なので、キーボード操作時の枠はチップ側に出す。
+// S-D4（2026-11-17）: 黒の地の選択チップ。選択中は --brand の輪郭を内側にもう1本（ring）足して 2px に見せ、
+// それ以外は面を塗らず（bg-transparent）、ホバーは輪郭だけ --ink にする（SPEC §2-E）。
+const CHIP_SELECTED = 'border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand'
+const CHIP_IDLE = 'border-border-input bg-transparent text-ink hover:border-ink'
 const chipClass = (selected: boolean) =>
   `relative inline-flex min-h-11 items-center rounded-field border px-3 py-2 text-small font-semibold cursor-pointer transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus has-[:focus-visible]:outline-offset-2 ${
-    selected ? 'border-brand bg-brand-tint text-brand' : 'border-border-input bg-card text-ink hover:bg-surface'
+    selected ? CHIP_SELECTED : CHIP_IDLE
   }`
 
 // 帯の中の箇条（1項目＝1行・区切り線は文字の左端から）。
@@ -43,11 +47,11 @@ const chipClass = (selected: boolean) =>
 // --warning-ink にして、根拠・条件の並びと見分けられるようにする（3c-1 レビュー後の修正）。
 function NoteRows({ items, tone = 'default' }: { items: string[]; tone?: 'default' | 'warning' }) {
   return (
-    <ul className="bg-card rounded-card">
+    <ul className="bg-card border border-border rounded-card">
       {items.map((text, i) => (
         <li
           key={i}
-          className={`mx-4 border-t border-border py-3 text-small first:border-t-0 ${
+          className={`mx-5 sm:mx-6 border-t border-border py-3 text-small first:border-t-0 ${
             tone === 'warning' ? 'text-warning-ink' : 'text-ink-2'
           }`}
         >
@@ -105,7 +109,7 @@ export default function InvestorModelPicker({ onConditionChange }: InvestorModel
       {/* 信念（土台）— 目立つ表示 */}
       <section className="space-y-2">
         <h2 className="text-small text-muted">投資理論・信念（この条件の土台）</h2>
-        <p className="bg-card rounded-card px-4 py-4 text-body text-ink">{selected.philosophy}</p>
+        <p className="bg-card border border-border rounded-card p-5 sm:p-6 text-body text-ink">{selected.philosophy}</p>
       </section>
 
       {/* 条件の根拠（信念からなぜこの指標が導かれるか） */}

@@ -13,7 +13,8 @@
 - S-D1 の実施（2026-11-16）: globals.css の22値・color-scheme dark・--radius-card 20px・リンク下線／layout.tsx の themeColor・colorScheme／SiteNav（ロゴ・帯は影→1px の線・下部ナビ）／AuthMenu（ログインを文字ボタンに。白い塗りを主ボタンと2つにしない）／StockSearch（候補の行のホバーが見えないため面と線を直す）／auth/login のロゴ／chartTheme の FALLBACK（系列5色は不変）／check-theme 133→156・check-chart-palette に --mode card 新設・check-signals-undecidable・verify-learn-3c1/3c2 の BG／DESIGN.md §2・§4-2 R5・§5-1・§8・§9。home.module.css の --wash は 12%→8%（黒の地では --muted が 4.37 で不足。S-D2a で作り直すまでの一時措置）。
 - S-D2a（2026-11-17 `4214382`）・S-D2b（2026-11-17 `ec1cf6b`・記入例は57点のまま＝4マスでは60点未満の段に当たるが、足りない欄が見えるほうが次の節とつながるとしてオーナー承認）は実施済み。
 - S-D3 の実施（2026-11-17）と計画からの逸脱: `components/ReasonFields.tsx` は `scripts/check-lab-9983.ts` (f) の凍結（HEAD と無変更）に入っているので直さず、`/trade` の包みの div（`app/trade/page.tsx` の定数 `REASON_SKIN`・`[&_textarea]:…` の任意セレクタ）から textarea の見た目を上書きした（詳細度は部品側に全部勝つ・`outline-solid` まで上書きしてフォーカスの枠を出す）。凍結が解けたら部品側へ移して `REASON_SKIN` を消す。それまで同じ部品を使う `components/TradeModal.tsx` と `/review/backfill` の理由欄は旧い形のまま（S-D5 か凍結解除で直す）。株数欄は保有を超える売りのとき `border-danger`＋`aria-invalid`＋既存の文への `aria-describedby`（出る条件と文言は不変）。check-theme に「/trade の見た目」の節を足し、否定系の検査はバリアント付きクラス（`hover:` など）も数える。
-- 残り: S-D4 /learn → S-D5 /review。印刷（黒の地のまま印刷すると白文字が消える）は `@media print` で明るい地に戻す別スライス。
+- S-D4 の実施（2026-11-17）: `/learn` と `components/analyze/*`（/learn からだけ import）の面に 1px の輪郭・ボタンはピル・チップは選択中に ring・札は `rounded-field`・入力欄は /trade と同形。`font-mono` を /learn の範囲で全廃（`globals.css` に `--font-mono` が無く Tailwind 既定の monospace が当たっていた。DESIGN.md §3「等幅を使わない」）し、数字は `tabular-nums` で桁をそろえる（検査で固定）。面の文字の左端を `p-5 sm:p-6` にそろえるため帯の中の行の左右余白も 20/24px に、内訳の3列の表だけは2・3列目の左余白を詰めて 360px で1行に収める。持ち越し（オーナー判断待ち）: AIレポートの説明の「根拠つき未来予想」がホームの「やらないこと＝この先の値動きの予想」と食い違う／プロ条件の「削除」ボタンの赤い文字（行は入れ直せるので「元に戻せない操作」に当たらない）。
+- 残り: S-D5 /review。印刷（黒の地のまま印刷すると白文字が消える）は `@media print` で明るい地に戻す別スライス。
 
 ## 2026-11-12: S-L2「学ぶを見せない」を実施。ナビとホームは3段「書く → くらべる → 振り返り」、/study は 404、作ったものは消さず定数で隠す
 

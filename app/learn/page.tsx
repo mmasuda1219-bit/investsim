@@ -85,23 +85,43 @@ export const ANALYZE_SCOPE_OPTIONS: { id: AnalyzeScope; label: string; disabled?
 // 説明の付く選択肢は「帯の中の押せる行」（区切り線は文字の左端から・行全体が押せる）、
 // 名前だけの選択肢は「選択チップ」。どちらも radio の name / checked / onChange は不変。
 // 行の外側（li 相当）に SETTINGS_ROW_WRAP、押せる label に settingsRowClass を付け、
-// 帯（bg-card rounded-card overflow-hidden）で包む。
-const SETTINGS_ROW_WRAP = 'mx-4 border-t border-border first:border-t-0'
+// 帯（BAND ＋ overflow-hidden）で包む。
+//
+// ── S-D4（2026-11-17）: 黒の地にそろえる（docs/design/home-2026-11-14/SPEC.md §2-E「共通」「S-D4 /learn」）。──
+// 見た目だけ。欄・文言・字の段階・動作・データの取り方は変えていない。検査は scripts/check-theme.ts の「/learn の見た目」。
+// 面（--card #0F0F0F）と地（#000）の差は 1.10 しかないので、面は必ず 1px の輪郭（--border）と対にする（DESIGN.md §6-6）。
+//   BAND … 行や表を載せる帯（中の行が左右の余白 20px／24px を自分で持つ）
+//   FACE … 文や入力欄をそのまま載せる面（余白 p-5 sm:p-6）
+// 帯の中の行・表の左右の余白も FACE と同じ 20px／24px にそろえた（画面の中で文字の左端を1本に保つため）。
+const BAND = 'bg-card border border-border rounded-card'
+const FACE = `${BAND} p-5 sm:p-6`
+// 入力欄は /trade と同じ形: 面は地の色（--bg）・輪郭は 3:1 以上の --border-input・ホバーとフォーカスで輪郭が --ink。
+// 等幅書体（font-mono）は使わない（DESIGN.md §5-2。数字の欄は呼び出し側で tabular-nums を足す）。
+const FIELD =
+  'rounded-field bg-background border border-border-input px-3 py-2 text-body text-ink placeholder:text-muted hover:border-ink focus:border-ink focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
+// 選択チップ: 選択中は --brand の輪郭を内側にもう1本（ring）足し、それ以外は面を塗らずホバーで輪郭だけ --ink。
+const CHIP_SELECTED = 'border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand'
+const CHIP_IDLE = 'border-border-input bg-transparent text-ink hover:border-ink'
+// 札（押せない・角丸 6px）。注意は --warning-tint の面、無彩色は面を塗らず --border の輪郭（押せるチップの輪郭は一段明るい --border-input）。
+const TAG_WARNING = 'rounded-field bg-warning-tint px-2.5 font-semibold text-warning-ink'
+const TAG_NEUTRAL = 'rounded-field border border-border bg-transparent px-2 py-0.5 text-caption text-ink-2'
+const SETTINGS_ROW_WRAP = 'mx-5 sm:mx-6 border-t border-border first:border-t-0'
 const settingsRowClass = (selected: boolean) =>
-  `-mx-4 flex min-h-14 cursor-pointer items-start gap-3 px-4 py-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus has-[:focus-visible]:-outline-offset-2 ${
+  `-mx-5 flex min-h-14 cursor-pointer items-start gap-3 px-5 py-3 sm:-mx-6 sm:px-6 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus has-[:focus-visible]:-outline-offset-2 ${
     selected ? 'bg-brand-tint' : 'hover:bg-surface'
   }`
 const settingsChipClass = (selected: boolean) =>
   `relative inline-flex min-h-11 items-center rounded-field border px-3 py-2 text-small font-semibold cursor-pointer transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus has-[:focus-visible]:outline-offset-2 ${
-    selected ? 'border-brand bg-brand-tint text-brand' : 'border-border-input bg-card text-ink hover:bg-surface'
+    selected ? CHIP_SELECTED : CHIP_IDLE
   }`
-// 主ボタンは「押す順番が来た1つ」だけ紺青の塗り（§6-1 主ボタンは1画面に1つ）。
-// 押せないときは §6-1 の --surface の面＋--muted の文字だが、灰の地の上では面が溶けるので輪郭を付ける。
+// 主ボタンは「押す順番が来た1つ」だけ --brand の塗り（§6-1 主ボタンは1画面に1つ）。
+// 押せないときは §6-1 の --surface の面＋--muted の文字に輪郭を付ける。
+// S-D4: 3つともピル（rounded-full）。副ボタンは面を塗らず、ホバーで輪郭が --ink。
 const BUTTON_BASE =
-  'inline-flex min-h-12 w-full sm:w-auto items-center justify-center rounded-card px-5 py-2 text-body font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
-const BUTTON_PRIMARY = `${BUTTON_BASE} bg-brand text-on-brand hover:bg-brand-strong`
-const BUTTON_SECONDARY = `${BUTTON_BASE} border border-border-input bg-card text-ink hover:bg-surface`
-const BUTTON_DISABLED = `${BUTTON_BASE} border border-border bg-surface text-muted cursor-not-allowed`
+  'inline-flex min-h-12 w-full sm:w-auto items-center justify-center rounded-full px-5 py-2 text-body font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
+const BUTTON_PRIMARY = `${BUTTON_BASE} bg-brand text-on-brand hover:bg-brand-strong active:translate-y-px`
+const BUTTON_SECONDARY = `${BUTTON_BASE} border border-border-input bg-transparent text-ink hover:border-ink hover:bg-surface`
+const BUTTON_DISABLED = `${BUTTON_BASE} bg-surface text-muted border border-border cursor-not-allowed`
 
 // ── 3c-2（2026-09-14）: 結果部分の見た目。──────────────────────────────────────────
 // 読み込み中は中央揃えの大箱＋回転する輪をやめ、左揃えの文＋完成時と同じ形の薄い帯（§6-12）。
@@ -110,9 +130,9 @@ function ResultSkeleton({ rows, status }: { rows: number; status: string }) {
   return (
     <div className="space-y-2" aria-busy="true">
       <p role="status" className="text-small text-ink-2">{status}</p>
-      <ul className="bg-card rounded-card motion-safe:animate-pulse" aria-hidden="true" data-skeleton="result">
+      <ul className={`${BAND} motion-safe:animate-pulse`} aria-hidden="true" data-skeleton="result">
         {Array.from({ length: rows }, (_, i) => (
-          <li key={i} className="mx-4 flex min-h-12 items-center justify-between gap-3 border-t border-border py-3 first:border-t-0">
+          <li key={i} className="mx-5 sm:mx-6 flex min-h-12 items-center justify-between gap-3 border-t border-border py-3 first:border-t-0">
             <div className="h-4 w-32 rounded-field bg-surface" />
             <div className="h-4 w-20 rounded-field bg-surface" />
           </li>
@@ -122,7 +142,7 @@ function ResultSkeleton({ rows, status }: { rows: number; status: string }) {
   )
 }
 // 結果の誤り（§6-12・/watch と同じ形）: 枠線は付けず、薄い赤の面の帯に誤りの文字。
-const RESULT_ERROR = 'bg-danger-tint rounded-card px-4 py-3 text-small text-danger'
+const RESULT_ERROR = 'bg-danger-tint rounded-card px-5 py-3 sm:px-6 text-small text-danger'
 // 結果の中の小見出し（帯の外・灰の地の上。§6-6）
 const RESULT_LABEL = 'text-small text-muted'
 
@@ -728,8 +748,9 @@ export default function AnalyzePage() {
             入力を失わない」保証を範囲切替にも適用する。 */}
         <div className={scope === 'with-symbol' ? 'space-y-6' : 'hidden'}>
         {/* 銘柄シンボル/初期資金（クイック・プロ共通・対象範囲=銘柄指定ありのみ機能）
-            3c-1: 入力2つを枠線の無い白い帯に載せる（入力欄そのものの輪郭は §6-18 どおり残す） */}
-        <div className="bg-card rounded-card px-4 py-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            3c-1: 入力2つを1つの面に載せる（入力欄そのものの輪郭は §6-18 どおり残す）。
+            S-D4（2026-11-17）: 面は輪郭 1px つきの黒い面（FACE）。黒の地では線が無いと面の境目が読めない */}
+        <div className={`${FACE} grid grid-cols-1 sm:grid-cols-2 gap-4`}>
           <div>
             <label className="block text-small text-ink-2 mb-2">銘柄シンボル</label>
             <input
@@ -737,7 +758,7 @@ export default function AnalyzePage() {
               onChange={e => { setSymbol(e.target.value.toUpperCase()); resetDownstream() }}
               placeholder="AAPL / MSFT"
               list="us-universe"
-              className="w-full rounded-field border border-border-input bg-card px-3 py-2 text-body text-ink font-mono focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
+              className={`w-full ${FIELD}`}
             />
             <datalist id="us-universe">
               {US_UNIVERSE.map(s => (
@@ -760,7 +781,7 @@ export default function AnalyzePage() {
               type="number" min="1000" step="1000"
               value={capital}
               onChange={e => { setCapital(e.target.value); resetDownstream() }}
-              className="w-full rounded-field border border-border-input bg-card px-3 py-2 text-body text-ink font-mono focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
+              className={`w-full tabular-nums ${FIELD}`}
             />
           </div>
         </div>
@@ -791,7 +812,7 @@ export default function AnalyzePage() {
             {/* 3c-1: 3列の選択肢カード（同形の箱の格子・§2 の禁止形）→ 見出しは帯の外、
                 説明の付く選択肢は帯の中の押せる行 */}
             <h2 id="needs-preset-heading" className="text-small text-muted mb-2">ニーズ軸で選ぶ（5年・銘柄の参加条件つき）</h2>
-            <div role="radiogroup" aria-labelledby="needs-preset-heading" className="bg-card rounded-card overflow-hidden">
+            <div role="radiogroup" aria-labelledby="needs-preset-heading" className={`${BAND} overflow-hidden`}>
               {NEEDS_PRESET_IDS.map(id => {
                 const p = NEEDS_PRESETS[id]
                 const selected = presetId === id
@@ -882,10 +903,10 @@ export default function AnalyzePage() {
             カスタム条件は相性が悪いため対象外にし、その旨をメッセージで明示する。 */}
         {scope === 'no-symbol' && (
           <section className="space-y-2">
-            {/* 3c-1: 外枠と注意の箱をやめる。プロ非対応の知らせは §6-12 の「空」と同じく白い帯に文字で、
+            {/* 3c-1: 外枠と注意の箱をやめる。プロ非対応の知らせは §6-12 の「空」と同じく面（S-D4 から輪郭つきの黒い面 FACE）に文字で、
                 スクリーニングの見出しと説明は帯の外（§6-6）。 */}
             {mode === 'pro' ? (
-              <p className="bg-card rounded-card px-4 py-5 text-body text-ink-2">
+              <p className={`${FACE} text-body text-ink-2`}>
                 銘柄指定なし（自動スクリーニング）はプロ（カスタム条件）に対応していません。
                 {/* S1b: 名人を隠している間は「投資家モデルのタブ」が存在しないので案内から外す（reviewer W1・2026-09-25） */}
                 クイック{SHOW_INVESTOR_MODELS ? 'または投資家モデル' : ''}のタブに切り替えてご利用ください。
@@ -902,7 +923,7 @@ export default function AnalyzePage() {
                 </div>
 
                 {mode === 'quick' ? (
-                  <div role="radiogroup" aria-labelledby="screen-preset-heading" className="bg-card rounded-card overflow-hidden">
+                  <div role="radiogroup" aria-labelledby="screen-preset-heading" className={`${BAND} overflow-hidden`}>
                     {NEEDS_PRESET_IDS.map(id => {
                       const p = NEEDS_PRESETS[id]
                       const selected = screenNeedsPresetId === id
@@ -1036,7 +1057,8 @@ export default function AnalyzePage() {
 
       {/* Screening: ranking result（S5a） */}
       {scope === 'no-symbol' && screenRes && screenPhase === 'done' && (
-        // 3c-2: 枠線の箱をやめ、見出しと件数は灰の地の上、候補は枠線の無い白い帯の中の押せる行（§6-6）
+        // 3c-2: 入れ子の箱をやめ、見出しと件数は地の上、候補は1つの帯の中の押せる行（§6-6）。
+        // S-D4（2026-11-17）: 帯は輪郭 1px つきの黒い面（BAND）
         <div className="space-y-2">
           <h2 className="text-body font-semibold text-ink">
             「{screenRes.presetLabel}」の適合度ランキング（キャッシュ評価・現在値）
@@ -1049,25 +1071,25 @@ export default function AnalyzePage() {
             （鮮度閾値: {screenRes.staleDaysThreshold}日）
           </p>
 
-          {/* 候補は1つの白い帯の中の押せる行（行全体が押せる・区切り線は文字の左端から）。
+          {/* 候補は1つの帯（BAND＝輪郭つきの黒い面）の中の押せる行（行全体が押せる・区切り線は文字の左端から）。
               成立件数は緑/琥珀の札で良し悪しを色分けしていたのをやめ、無彩色の文字にする（§5-1）。
               押すと銘柄が入る動作（pickCandidateSymbol）は不変。 */}
           {screenRes.candidates.length === 0 ? (
-            <p className="bg-card rounded-card px-4 py-5 text-body text-ink-2">
+            <p className={`${FACE} text-body text-ink-2`}>
               条件に適合する銘柄が見つかりませんでした（評価対象が0件、または該当銘柄が無い可能性があります）。
             </p>
           ) : (
-            <ul className="bg-card rounded-card overflow-hidden">
+            <ul className={`${BAND} overflow-hidden`}>
               {screenRes.candidates.map((c, i) => (
                 <li key={c.symbol} className={SETTINGS_ROW_WRAP}>
                   <button
                     type="button"
                     onClick={() => pickCandidateSymbol(c.symbol)}
-                    className="-mx-4 block w-[calc(100%+2rem)] min-h-14 px-4 py-3 text-left transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2"
+                    className="-mx-5 block w-[calc(100%+2.5rem)] min-h-14 px-5 py-3 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 text-left transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2"
                   >
                     <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                      <span className="w-5 shrink-0 text-small font-mono text-muted tabular-nums">{i + 1}</span>
-                      <span className="text-body font-mono font-semibold text-ink">{c.symbol}</span>
+                      <span className="w-5 shrink-0 text-small text-muted tabular-nums">{i + 1}</span>
+                      <span className="text-body font-semibold text-ink">{c.symbol}</span>
                       <span className="text-small text-ink-2 tabular-nums">
                         {c.passedCount}/{c.totalFilters}件成立
                       </span>
@@ -1084,7 +1106,7 @@ export default function AnalyzePage() {
 
           <div className="space-y-2 pt-2">
             <p className={RESULT_LABEL}>このプリセットの実際の条件:</p>
-            <ul className="bg-card rounded-card px-4 py-3 text-small text-ink-2 space-y-1 list-disc list-inside">
+            <ul className={`${BAND} px-5 py-4 sm:px-6 text-small text-ink-2 space-y-1 list-disc list-inside`}>
               {screenRes.conditionNotes.map((note, i) => <li key={i}>{note}</li>)}
             </ul>
           </div>
@@ -1130,16 +1152,17 @@ export default function AnalyzePage() {
       {previewRes && previewPhase === 'done' && (
         <div className="space-y-2">
           <p className={RESULT_LABEL}>このプリセットの実際の条件:</p>
-          <ul className="bg-card rounded-card px-4 py-3 text-small text-ink-2 space-y-1 list-disc list-inside">
+          <ul className={`${BAND} px-5 py-4 sm:px-6 text-small text-ink-2 space-y-1 list-disc list-inside`}>
             {previewRes.conditionNotes.map((note, i) => <li key={i}>{note}</li>)}
           </ul>
         </div>
       )}
 
       {/* AIレポート生成ボタン（無料プレビュー完了後のみ・同じプリセット条件を流用・クイックモード専用）
-          3c-2: 枠線の箱 → 枠線の無い白い帯。ボタンは設定部分と同じ主/押せないの形（disabled 条件は不変） */}
+          3c-2: 入れ子の箱 → 1つの面。ボタンは設定部分と同じ主/押せないの形（disabled 条件は不変）。
+          S-D4（2026-11-17）: 面は輪郭 1px つきの黒い面（FACE）・ボタンはピル */}
       {mode === 'quick' && previewRes && previewPhase === 'done' && (
-        <div className="bg-card rounded-card px-4 py-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+        <div className={`${FACE} flex flex-col sm:flex-row sm:items-center gap-3 justify-between`}>
           <p className="text-body text-ink-2 max-w-[42rem]">
             この条件（プリセット「{preset.label}」・{symbol}）でAIがレポート（現状分析・AIトレーダー実績・根拠つき未来予想）を執筆します。
           </p>
@@ -1219,11 +1242,11 @@ export default function AnalyzePage() {
           {gate && gate.evaluations.length > 0 && (
             <div className="space-y-1 border-t border-border pt-3">
               <p className="text-small font-medium text-ink">
-                ファンダメンタル・ゲート判定（現在値）: {gate.passed ? '成立' : <span className="rounded-full bg-warning-tint px-2.5 font-semibold text-warning-ink">不成立</span>}
+                ファンダメンタル・ゲート判定（現在値）: {gate.passed ? '成立' : <span className={TAG_WARNING}>不成立</span>}
               </p>
               <ul className="space-y-0.5">
                 {gate.evaluations.map((ev, i) => (
-                  <li key={i} className="text-sm text-ink-2 font-mono tabular-nums leading-relaxed">
+                  <li key={i} className="text-sm text-ink-2 tabular-nums leading-relaxed">
                     {ev.result === 'pass' ? '✓' : '✗'} {describeFundamentalFilter(ev.filter)}
                     {' → '}
                     {ev.result === 'no_data'
@@ -1259,8 +1282,9 @@ export default function AnalyzePage() {
           {transparency.tags.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {transparency.tags.map((tag, i) => (
-                // 3c-2: 青い枠のピル型をやめ、枠の無い無彩色の小さな面（押せる選択チップと見分けるため枠は付けない）
-                <span key={i} className="rounded-field bg-surface px-2 py-0.5 text-caption font-mono text-ink-2">
+                // S-D4（2026-11-17）: 面を塗らない無彩色の札（TAG_NEUTRAL＝角丸 6px・--border の輪郭）。押せる選択チップとは、
+                // 輪郭の明るさ（チップは一段明るい --border-input）と高さ（チップは 44px）で見分ける。3c-2 の「枠は付けない」は黒の地で面が消えるのでやめた
+                <span key={i} className={TAG_NEUTRAL}>
                   {tag}
                 </span>
               ))}
@@ -1321,8 +1345,8 @@ export default function AnalyzePage() {
 
       {/* Report body (streamed) — DetailsSectionで包まない。生成直後は常に展開表示のまま。 */}
       {report && (
-        // 3c-2: 枠線の箱 → 枠線の無い白い帯（本文は常に展開のまま・DetailsSection で包まない）
-        <div className="bg-card rounded-card px-4 py-5 sm:px-6">
+        // 3c-2: 入れ子の箱 → 1つの面（本文は常に展開のまま・DetailsSection で包まない）。S-D4（2026-11-17）: 輪郭 1px つきの黒い面（FACE）
+        <div className={FACE}>
           <MarkdownView text={report} />
           {reportPhase === 'generating' && (
             <span className="inline-block w-2 h-4 bg-muted motion-safe:animate-pulse ml-1 align-text-bottom" />
@@ -1336,7 +1360,7 @@ export default function AnalyzePage() {
           <ol className="space-y-1">
             {bundle.sources.map(s => (
               <li key={s.id} className="text-sm text-ink-2 leading-relaxed">
-                <span className="text-muted font-mono tabular-nums">[{s.id}]</span>{' '}
+                <span className="text-muted tabular-nums">[{s.id}]</span>{' '}
                 {s.url
                   ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:text-brand-strong underline break-all">{s.label}</a>
                   : <span>{s.label}</span>}

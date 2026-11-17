@@ -43,6 +43,10 @@
 //    （h-14 rounded-full）の1つだけ／銘柄チップと ▲買う・▼売る の選択中は白塗りでなく --brand-tint＋--brand の輪郭で aria-pressed を持つ／
 //    入力欄は rounded-field・bg-background・輪郭 --border-input（誤りだけ --danger）／LoginLink は副ボタン／旧い形（rounded-xl・bg-panel…）が無い
 //
+//  - /learn の見た目（S-D4・2026-11-17。SPEC §2-E）: 面は必ず bg-card＋縁の線＋rounded-card（線の無い面が無い）／ボタン3種はピル・白い塗りは
+//    BUTTON_PRIMARY の1か所／選択チップ5か所は選択中に ring-1 ring-inset ring-brand・それ以外は bg-transparent hover:border-ink／
+//    札は rounded-field（無彩色は輪郭だけ）／入力欄は /trade と同じ形／等幅書体（font-mono）・旧い形・半透明が無い
+//
 // S-D1 で「残した／期待値を差し替えた／新しく足した」検査の一覧は、この検査の末尾の「情報:」行にも出す（reviewer 用）。
 
 import fs from 'fs'
@@ -536,6 +540,152 @@ function tradeChecks() {
   check('半透明の重ね（opacity-・色/数字）と backdrop を /trade に持ち込んでいない（R11）', !/(?:bg|text|border|ring|outline|shadow|fill|stroke|decoration)-[^\s'"\x60]+\/\d|opacity-[\d\[]|backdrop-/.test(t))
 }
 
+function learnChecks() {
+  // S-D4（2026-11-17。正は docs/design/home-2026-11-14/SPEC.md §2-E「共通」「S-D4 /learn」・§2-D 8 の持ち越し一覧・§2-G 11）。
+  // 見た目の値だけを固定する。タブの構成・文言・字の段階・法務の注記は check-features / check-headings / check-analyze-* が見る。
+  // 「無いこと」を見る検査は、状態付き（hover:… / sm:… / disabled:…）のクラスも数える（S-D3 のレビュー W2 と同じ作り）。
+  console.log('■ /learn の見た目（S-D4・app/learn/page.tsx と components/analyze/*.tsx）')
+  const PAGE = 'app/learn/page.tsx'
+  const parts = fs.readdirSync(path.join(ROOT, 'components/analyze')).filter(f => f.endsWith('.tsx')).sort().map(f => `components/analyze/${f}`)
+  const files = [PAGE, ...parts]
+  const src = new Map(files.map(f => [f, stripTsComments(read(f))] as const))
+  const t = src.get(PAGE) ?? ''
+  const of = (name: string) => src.get(`components/analyze/${name}.tsx`) ?? ''
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  /** クラス名として現れる回数（bg-card が bg-card-x に当たらない。直前の `:` は除外しない＝hover:bg-card も数える） */
+  const countClass = (s: string, cls: string) => (s.match(new RegExp('(?<![\\w-])' + esc(cls) + '(?![\\w-])', 'g')) ?? []).length
+  const count = (s: string, sub: string) => s.split(sub).length - 1
+  /** const NAME = '…' または const NAME = `…`（1行）の中身。型注釈や改行のあとに来る形（const NAME =\n  '…'）も読む */
+  const constOf = (s: string, name: string) => new RegExp('const ' + name + " =\\s*(?:'([^'\\n]*)'|\\x60([^\\x60\\n]*)\\x60)").exec(s)?.slice(1).find(v => v != null) ?? null
+  /** ファイルごとの件数を「ファイル名 n」で並べる（FAIL のときの手がかり） */
+  const where = (cls: string) => files.map(f => [f, countClass(src.get(f) ?? '', cls)] as const).filter(([, n]) => n > 0).map(([f, n]) => `${f.replace('components/analyze/', '')} ${n}`).join('・')
+
+  check('検査の対象: page.tsx と components/analyze の部品 10 個（部品が増減したらこの節の対象を見直す）', parts.length === 10, parts.map(p => p.replace('components/analyze/', '')).join(', '))
+
+  // 使うクラスの色名・角丸が @theme inline に実在する（無い名前を書くと Tailwind は黙って何も出さない）
+  const themeDecl = declarations(cssBlock(stripCssComments(read('app/globals.css')), '@theme inline') ?? '')
+  const NEEDED = ['--color-card', '--color-background', '--color-surface', '--color-border', '--color-border-input', '--color-ink', '--color-ink-2', '--color-muted',
+    '--color-brand', '--color-brand-strong', '--color-brand-tint', '--color-on-brand', '--color-focus', '--color-danger', '--color-danger-tint', '--color-warning-ink', '--color-warning-tint',
+    '--radius-field', '--radius-card']
+  const missing = NEEDED.filter(n => !themeDecl.has(n))
+  check('/learn が使う色・角丸の名前が @theme inline に実在する（ring-brand・bg-background・border-border-input・rounded-field ほか）', missing.length === 0, missing.join(', '))
+
+  // 面: --card と地の差は 1.10。必ず 1px の輪郭と対（DESIGN.md §6-6・SPEC §2-D 8「線なしの bg-card rounded-card 面」）
+  check('面: BAND は bg-card border border-border rounded-card・FACE は ${BAND} p-5 sm:p-6', constOf(t, 'BAND') === 'bg-card border border-border rounded-card' && constOf(t, 'FACE') === '${BAND} p-5 sm:p-6', `${constOf(t, 'BAND')} / ${constOf(t, 'FACE')}`)
+  const bare = files.filter(f => countClass(src.get(f) ?? '', 'bg-card') !== count(src.get(f) ?? '', 'bg-card border border-border rounded-card'))
+  check('面: bg-card は、どのファイルでも必ず「bg-card border border-border rounded-card」の形（輪郭の無い面・面の色を塗ったチップやボタンが無い）', bare.length === 0, bare.join(', '))
+  const bandUses = count(t, '${BAND}') + count(t, '${FACE}') + count(t, 'className={FACE}')
+  check('面: page.tsx の面は BAND / FACE から作る（設定帯・ニーズ軸の一覧・候補の一覧・条件の一覧・レポート本文ほか 11 か所＋FACE の定義 1）・bg-card を直書きしない',
+    bandUses === 12 && countClass(t, 'bg-card') === 1, `BAND/FACE ${bandUses} か所・bg-card ${countClass(t, 'bg-card')} か所`)
+  check('設定帯: 銘柄シンボル・初期資金の面は FACE（輪郭つき）', t.includes('<div className={\x60${FACE} grid grid-cols-1 sm:grid-cols-2 gap-4\x60}>'))
+  check('設定帯: ニーズ軸の一覧（radiogroup）は2つとも BAND＋overflow-hidden', count(t, 'role="radiogroup" aria-labelledby="needs-preset-heading" className={\x60${BAND} overflow-hidden\x60}') === 1
+    && count(t, 'role="radiogroup" aria-labelledby="screen-preset-heading" className={\x60${BAND} overflow-hidden\x60}') === 1)
+  check('設定帯: 読者プロファイル・条件のまとめ・詳細の開閉・指標の表は輪郭つきの面', ['ReaderProfilePanel', 'ConditionSummaryBar', 'DetailsSection', 'MetricStrip'].every(n => of(n).includes('className="bg-card border border-border rounded-card ')))
+  const OLD = ['rounded-xl', 'rounded-lg', 'rounded-md', 'bg-panel', 'bg-accent', 'text-on-accent', 'shadow-xl', 'hover:bg-border']
+  const old = OLD.filter(c => files.some(f => countClass(src.get(f) ?? '', c) > 0))
+  check('旧い形（rounded-xl / rounded-lg / rounded-md / bg-panel / bg-accent / shadow-xl / hover:bg-border）が残っていない', old.length === 0, old.map(c => `${c}: ${where(c)}`).join(' | '))
+  check('等幅書体（font-mono）を使わない（DESIGN.md §5-2。初期資金の欄・ティッカー・表の数字は Geist＋tabular-nums）', where('font-mono') === '', where('font-mono'))
+
+  // 帯の中の行・表の左右の余白は FACE と同じ 20px／24px（文字の左端を1本に保つ）
+  const OLD_INSET = ['px-4', 'mx-4', '-mx-4', 'pr-4', 'pl-4', 'p-4'] // レビュー S2（2026-11-17）: p-4・pl-4 も数える
+  const inset = OLD_INSET.filter(c => countClass(t, c) > 0)
+  check('余白: page.tsx に旧い左右の余白（px-4 / mx-4 / -mx-4 / pr-4 / pl-4 / p-4）が残っていない（行は mx-5 sm:mx-6・面は p-5 sm:p-6）', inset.length === 0 && constOf(t, 'SETTINGS_ROW_WRAP') === 'mx-5 sm:mx-6 border-t border-border first:border-t-0', inset.join(', '))
+  const partInset = parts.map(f => [f, OLD_INSET.reduce((n, c) => n + countClass(src.get(f) ?? '', c), 0)] as const).filter(([, n]) => n > 0)
+  check('余白: 部品に残る 16px の余白（px-4 ほか）はタブ（ModeScopeBar）と「削除」ボタン（ProConditionPicker）の2つだけ＝面や行の余白ではない',
+    JSON.stringify(partInset) === JSON.stringify([['components/analyze/ModeScopeBar.tsx', 1], ['components/analyze/ProConditionPicker.tsx', 1]]), JSON.stringify(partInset))
+  check('誤りの帯: RESULT_ERROR は bg-danger-tint rounded-card px-5 py-3 sm:px-6 text-small text-danger（左右の余白は面と同じ・色は変えていない）',
+    constOf(t, 'RESULT_ERROR') === 'bg-danger-tint rounded-card px-5 py-3 sm:px-6 text-small text-danger', constOf(t, 'RESULT_ERROR') ?? '無い')
+
+  // 内訳の3列の表（レビュー W1）: 文字の左端をそろえるのは1列目だけ。2・3列目は列の間を詰め、幅 360px で「実測: …」が折れにくいようにする
+  {
+    const m = of('MetricStrip')
+    const gate = m.slice(m.indexOf('{gateBreakdown.map('))
+    check('内訳の表（MetricStrip）: 1列目は py-3 pl-5 sm:pl-6（右の余白なし）・2列目は px-3 py-3・3列目は py-3 pr-5 sm:pr-6（左の余白なし）。whitespace-nowrap で幅を押し広げない',
+      gate.includes('<th scope="row" className="py-3 pl-5 sm:pl-6 text-left align-top font-normal text-ink-2">')
+      && gate.includes('<td className="px-3 py-3 text-right align-top tabular-nums text-muted">')
+      && gate.includes('<td className="py-3 pr-5 sm:pr-6 text-right align-top">')
+      && countClass(gate, 'px-5') === 0 && countClass(gate, 'sm:px-6') === 0)
+  }
+
+  // font-mono を外した所の数字は tabular-nums（桁の幅をそろえる）で残す（レビュー S2）
+  {
+    const m = of('MetricStrip')
+    const e = of('ExecutionPlanCard')
+    const lost = [
+      ['MetricStrip: 指標の値の td', m.includes('<td className="px-5 py-3 sm:px-6 text-right align-top tabular-nums">')],
+      ['MetricStrip: 内訳の実測の td', m.includes('<td className="px-3 py-3 text-right align-top tabular-nums text-muted">')],
+      ['MetricStrip: tabular-nums は2か所', countClass(m, 'tabular-nums') === 2],
+      ['ExecutionPlanCard: 値の td', e.includes("className={\x60px-5 sm:px-6 text-right align-top tabular-nums ${f.sub ? 'pt-3' : 'py-3'}\x60}")],
+      ['ExecutionPlanCard: 補足の p', e.includes('<p className="[contain:inline-size] text-caption text-muted tabular-nums">')],
+      ['ExecutionPlanCard: 往復の li', e.includes('<li key={i} className="mx-5 sm:mx-6 border-t border-border py-3 text-small text-ink-2 tabular-nums first:border-t-0">')],
+      ['page.tsx: 候補の順位', t.includes('<span className="w-5 shrink-0 text-small text-muted tabular-nums">{i + 1}</span>')],
+      ['page.tsx: ゲート内訳の li', t.includes('<li key={i} className="text-sm text-ink-2 tabular-nums leading-relaxed">')],
+      ['page.tsx: 引用元の番号', t.includes('<span className="text-muted tabular-nums">[{s.id}]</span>')],
+      ['page.tsx: tabular-nums は8か所', countClass(t, 'tabular-nums') === 8],
+    ].filter(([, ok]) => !ok).map(([label]) => label)
+    check('数字: font-mono を外した所（指標の値・内訳の実測・成績の値と補足・往復の行・候補の順位・ゲート内訳・引用元の番号）に tabular-nums が残っている', lost.length === 0, lost.join('・'))
+  }
+
+  // ボタン: 3つともピル。白い塗り（bg-brand）は BUTTON_PRIMARY の1か所だけ（どれを主にするかは画面の状態で1つに決まる）
+  const BASE = constOf(t, 'BUTTON_BASE') ?? ''
+  check('ボタン: BUTTON_BASE は rounded-full（rounded-card でない）・min-h-12・キーボードの枠', BASE.split(' ').includes('rounded-full') && !BASE.includes('rounded-card') && BASE.split(' ').includes('min-h-12')
+    && BASE.includes('focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'), BASE)
+  check('主ボタン: BUTTON_PRIMARY は ${BUTTON_BASE} bg-brand text-on-brand hover:bg-brand-strong active:translate-y-px', constOf(t, 'BUTTON_PRIMARY') === '${BUTTON_BASE} bg-brand text-on-brand hover:bg-brand-strong active:translate-y-px', constOf(t, 'BUTTON_PRIMARY') ?? '無い')
+  check('副ボタン: BUTTON_SECONDARY は ${BUTTON_BASE} border border-border-input bg-transparent text-ink hover:border-ink hover:bg-surface', constOf(t, 'BUTTON_SECONDARY') === '${BUTTON_BASE} border border-border-input bg-transparent text-ink hover:border-ink hover:bg-surface', constOf(t, 'BUTTON_SECONDARY') ?? '無い')
+  check('押せないボタン: BUTTON_DISABLED は ${BUTTON_BASE} bg-surface text-muted border border-border cursor-not-allowed', constOf(t, 'BUTTON_DISABLED') === '${BUTTON_BASE} bg-surface text-muted border border-border cursor-not-allowed', constOf(t, 'BUTTON_DISABLED') ?? '無い')
+  const fills = files.map(f => [f, countClass(src.get(f) ?? '', 'bg-brand') + countClass(src.get(f) ?? '', 'text-on-brand')] as const).filter(([, n]) => n > 0)
+  check('白い塗り（bg-brand / text-on-brand）は page.tsx の BUTTON_PRIMARY の1か所だけ（チップ・札・部品は塗らない）', JSON.stringify(fills) === JSON.stringify([[PAGE, 2]]) && count(t, 'bg-brand text-on-brand') === 1, JSON.stringify(fills))
+  const pills = files.map(f => [f, countClass(src.get(f) ?? '', 'rounded-full')] as const).filter(([, n]) => n > 0)
+  check('ピル（rounded-full）は押せるボタンだけ: page.tsx の BUTTON_BASE と ProConditionPicker の「削除」。札・チップ・MetricStrip・ExecutionPlanCard に無い（SPEC §2-G 11）',
+    JSON.stringify(pills) === JSON.stringify([[PAGE, 1], ['components/analyze/ProConditionPicker.tsx', 1]]), JSON.stringify(pills))
+  check('「削除」ボタン: 副ボタンの形（rounded-full border border-border-input bg-transparent … hover:border-ink hover:bg-surface）・文字は --danger のまま',
+    (constOf(of('ProConditionPicker'), 'removeButtonClass') ?? '') === 'min-h-11 rounded-full border border-border-input bg-transparent px-4 text-small font-semibold text-danger transition-colors hover:border-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2',
+    constOf(of('ProConditionPicker'), 'removeButtonClass') ?? '無い')
+
+  // 選択チップ（5か所）: 選択中は --brand の輪郭＋内側の ring、それ以外は面を塗らずホバーで輪郭が --ink
+  const SEL = 'border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand'
+  const IDLE = 'border-border-input bg-transparent text-ink hover:border-ink'
+  const chipHosts: [string, string, string][] = [[PAGE, t, 'settingsChipClass'], ['InvestorModelPicker', of('InvestorModelPicker'), 'chipClass'], ['ProConditionPicker', of('ProConditionPicker'), 'chipClass'], ['ReaderProfilePanel', of('ReaderProfilePanel'), 'chipClass']]
+  for (const [label, s, fn] of chipHosts) {
+    const body = new RegExp('const ' + fn + ' = \\(selected: boolean\\) =>\\s*\\x60([^\\x60]*)\\x60').exec(s)?.[1] ?? ''
+    check(`チップ（${label.replace('app/learn/', '')}）: CHIP_SELECTED は ${SEL}・CHIP_IDLE は ${IDLE}・${fn} は rounded-field border ＋ selected ? CHIP_SELECTED : CHIP_IDLE`,
+      constOf(s, 'CHIP_SELECTED') === SEL && constOf(s, 'CHIP_IDLE') === IDLE && body.includes(' rounded-field border ') && /\$\{\s*selected \? CHIP_SELECTED : CHIP_IDLE\s*\}/.test(body), `${constOf(s, 'CHIP_SELECTED')} / ${constOf(s, 'CHIP_IDLE')}`)
+  }
+  const msb = of('ModeScopeBar')
+  const chipGroup = msb.slice(msb.indexOf('function ChipGroup'), msb.indexOf('export interface ModeScopeBarProps'))
+  check('チップ（ModeScopeBar の対象範囲）: aria-pressed={selected}・選択中 / それ以外 / 押せない（border-border bg-surface text-muted）の3つの形',
+    chipGroup.includes('aria-pressed={selected}') && chipGroup.includes(`? '${SEL}'`) && chipGroup.includes(`: '${IDLE}'`) && chipGroup.includes("? 'border-border bg-surface text-muted cursor-not-allowed'") && chipGroup.includes('min-h-11 rounded-field border '))
+  const oldChip = files.filter(f => /bg-brand-tint text-brand/.test((src.get(f) ?? '').replace(new RegExp(esc(SEL), 'g'), '')) || (src.get(f) ?? '').includes('text-ink hover:bg-surface'))
+  check('チップ: 旧い形（ring の無い選択中・面を塗った「bg-card text-ink hover:bg-surface」）がどのファイルにも無い', oldChip.length === 0, oldChip.join(', '))
+  const tabGroup = msb.slice(msb.indexOf('function TabGroup'), msb.indexOf('function ChipGroup'))
+  check('タブ（ModeScopeBar のモード）: 現状のまま＝現在のタブは border-brand text-ink font-semibold の下線 2px・面も ring も持たない',
+    tabGroup.includes('border-b-2') && tabGroup.includes("? 'border-brand text-ink font-semibold'") && countClass(tabGroup, 'ring-1') === 0 && countClass(tabGroup, 'bg-brand-tint') === 0 && countClass(tabGroup, 'rounded-field') === 0)
+
+  // 札: 角丸 6px。無彩色は面を塗らず --border の輪郭、注意は --warning-tint の面
+  const ms = of('MetricStrip')
+  check('札（MetricStrip）: PILL は inline-block rounded-field px-2.5 text-small font-semibold whitespace-nowrap・PILL_NEUTRAL は ${PILL} border border-border bg-transparent text-ink・PILL_WARNING は ${PILL} bg-warning-tint text-warning-ink',
+    constOf(ms, 'PILL') === 'inline-block rounded-field px-2.5 text-small font-semibold whitespace-nowrap' && constOf(ms, 'PILL_NEUTRAL') === '${PILL} border border-border bg-transparent text-ink' && constOf(ms, 'PILL_WARNING') === '${PILL} bg-warning-tint text-warning-ink',
+    `${constOf(ms, 'PILL')} / ${constOf(ms, 'PILL_NEUTRAL')} / ${constOf(ms, 'PILL_WARNING')}`)
+  check('札（ExecutionPlanCard）: PILL_NEUTRAL は inline-block rounded-field px-2.5 text-small font-semibold whitespace-nowrap border border-border bg-transparent text-ink',
+    constOf(of('ExecutionPlanCard'), 'PILL_NEUTRAL') === 'inline-block rounded-field px-2.5 text-small font-semibold whitespace-nowrap border border-border bg-transparent text-ink', constOf(of('ExecutionPlanCard'), 'PILL_NEUTRAL') ?? '無い')
+  check('札（page.tsx）: 「不成立」は TAG_WARNING（rounded-field bg-warning-tint … text-warning-ink）・透明性のタグは TAG_NEUTRAL（rounded-field border border-border bg-transparent・bg-surface を塗らない）',
+    constOf(t, 'TAG_WARNING') === 'rounded-field bg-warning-tint px-2.5 font-semibold text-warning-ink' && constOf(t, 'TAG_NEUTRAL') === 'rounded-field border border-border bg-transparent px-2 py-0.5 text-caption text-ink-2'
+    && t.includes('<span className={TAG_WARNING}>不成立</span>') && t.includes('<span key={i} className={TAG_NEUTRAL}>'), `${constOf(t, 'TAG_WARNING')} / ${constOf(t, 'TAG_NEUTRAL')}`)
+
+  // 入力欄: /trade と同じ形（面は地の色・輪郭は 3:1 以上の --border-input。--border は 1.55 で部品の輪郭に足りない＝SPEC §2-D 8）
+  const FIELD_SHAPE = 'placeholder:text-muted hover:border-ink focus:border-ink focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
+  check('入力欄: FIELD は rounded-field bg-background border border-border-input px-3 py-2 text-body text-ink ＋ホバー・フォーカスで輪郭 --ink ＋キーボードの枠',
+    constOf(t, 'FIELD') === `rounded-field bg-background border border-border-input px-3 py-2 text-body text-ink ${FIELD_SHAPE}`, constOf(t, 'FIELD') ?? '無い')
+  check('入力欄: 銘柄シンボルは w-full ＋ FIELD・初期資金は w-full tabular-nums ＋ FIELD（等幅書体でなく桁ぞろえの数字）',
+    count(t, 'className={\x60w-full ${FIELD}\x60}') === 1 && count(t, 'className={\x60w-full tabular-nums ${FIELD}\x60}') === 1 && /type="number" min="1000" step="1000"\s*value=\{capital\}\s*onChange=\{[^\n]*\}\s*className=\{\x60w-full tabular-nums \$\{FIELD\}\x60\}/.test(t))
+  check('入力欄: page.tsx の <input> は5つ（文字の欄2つ＋ラジオ3つ）のまま＝S-D4 で欄を足していない', count(t, '<input') === 5 && count(t, 'type="radio"') === 3 && count(t, '<textarea') === 0 && count(t, '<select') === 0, `input ${count(t, '<input')}・radio ${count(t, 'type="radio"')}`)
+  check('入力欄（ProConditionPicker）: fieldClass も同じ形（rounded-field bg-background border border-border-input … tabular-nums ＋ホバー・フォーカス・枠）',
+    constOf(of('ProConditionPicker'), 'fieldClass') === `rounded-field bg-background border border-border-input px-3 py-2 text-body text-ink tabular-nums ${FIELD_SHAPE}`, constOf(of('ProConditionPicker'), 'fieldClass') ?? '無い')
+
+  const alpha = files.filter(f => /(?:bg|text|border|ring|outline|shadow|fill|stroke|decoration)-[^\s'"\x60]+\/\d|opacity-[\d\[]|backdrop-/.test(src.get(f) ?? ''))
+  check('半透明の重ね（opacity-・色/数字）と backdrop を /learn に持ち込んでいない（R11）', alpha.length === 0, alpha.join(', '))
+}
+
 function forbiddenColorChecks() {
   console.log('■ 使わない色（SPEC §2-G 5）')
   // 手本（Claude Design の Main.dc.html）の注記色 #6E6E73 は地の上 4.14 で文字 4.5 未達。--muted #8E8E93 を使う
@@ -650,6 +800,7 @@ contrastChecks()
 navChecks()
 routeChecks()
 tradeChecks()
+learnChecks()
 forbiddenColorChecks()
 logoChecks()
 chartChecks()
@@ -667,6 +818,7 @@ console.log('  新しく足した: 純黒は --bg・--on-brand・--scrim だけ�
 console.log('          --muted が --surface・--brand-tint をカードに重ねた上で 4.5 以上（§2-G 8）／#6E6E73 の不在（§2-G 5）／backdrop-filter の不在（§2-G 12）／')
 console.log('          AuthMenu の文字ボタン／系列5色が面 #0F0F0F の上で 3:1／光の玉の芯の上の比（情報のみ・閾値は S-D2a）')
 console.log('  S-D3 で足した: 「/trade の見た目」の節（面・白い塗りは記録ボタン1つ・選択中の形と aria-pressed・入力欄の輪郭・LoginLink・旧い形の不在）。既存の検査は変えていない')
+console.log('  S-D4 で足した: 「/learn の見た目」の節（面と輪郭・ピルのボタン・白い塗りは1か所・選択チップ5か所・札・入力欄・等幅書体と旧い形の不在）。既存の検査は変えていない')
 console.log('')
 console.log(`PASS ${passed} 件 / FAIL ${failed} 件`)
 if (failed) process.exit(1)

@@ -11,7 +11,8 @@
 //   帯の外（灰の地の上）: 判定の札（参加条件 成立／不成立。ゲート内訳0件のときは
 //     中立の「参加条件なし」— 評価していないものを成立と表示しない・原則9）
 //     ＋見出し ＋ 任意の補足（children）
-//   → 枠線の無い白い帯: 指標の表1つ（左に名前・右に値。値が無い項目は呼び出し側で
+//   → 1つの帯（S-D4 2026-11-17 から、輪郭 1px つきの黒い面＝bg-card border border-border rounded-card）:
+//     指標の表1つ（左に名前・右に値。値が無い項目は呼び出し側で
 //     配列から外す＝捏造しない）＋「条件の内訳を見る」の開閉（デフォルト閉・
 //     ゲート評価の生データを畳む）
 //   → 「この数字の意味」注記（InsightNote・常時表示）。
@@ -58,10 +59,10 @@ export interface MetricStripProps {
   children?: ReactNode
 }
 
-// 札（§6-5・ピル型）。見出しの札は灰の地（--surface）の上に置くので、無彩色の札は
-// --surface ではなく --card の面にする（--surface の面は地に溶けて札に見えない）。
-const PILL = 'inline-block rounded-full px-2.5 text-small font-semibold whitespace-nowrap'
-const PILL_NEUTRAL = `${PILL} bg-card text-ink`
+// 札（§6-5）。S-D4（2026-11-17・SPEC §2-E）: 角丸は 6px（rounded-field。ピルは押せるボタンの形にしたので札と分ける）。
+// 無彩色の札は面を塗らず --border の輪郭、注意の札は --warning-tint の面。
+const PILL = 'inline-block rounded-field px-2.5 text-small font-semibold whitespace-nowrap'
+const PILL_NEUTRAL = `${PILL} border border-border bg-transparent text-ink`
 const PILL_WARNING = `${PILL} bg-warning-tint text-warning-ink`
 
 export default function MetricStrip({
@@ -108,18 +109,18 @@ export default function MetricStrip({
       </div>
 
       {(hasMetrics || hasGateItems) && (
-        <div className="bg-card rounded-card overflow-hidden">
+        <div className="bg-card border border-border rounded-card overflow-hidden">
           {hasMetrics && (
             <div className="overflow-x-auto">
               <table className="w-full text-small">
                 <tbody>
                   {metrics.map((m, i) => (
                     <tr key={i} className="border-t border-border first:border-t-0">
-                      <th scope="row" className="px-4 py-3 text-left align-top font-normal text-muted">
+                      <th scope="row" className="px-5 py-3 sm:px-6 text-left align-top font-normal text-muted">
                         {m.label}
                       </th>
-                      <td className="px-4 py-3 text-right align-top tabular-nums">
-                        <span className={`block whitespace-nowrap font-mono font-semibold ${m.valueClassName ?? 'text-ink'}`}>
+                      <td className="px-5 py-3 sm:px-6 text-right align-top tabular-nums">
+                        <span className={`block whitespace-nowrap font-semibold ${m.valueClassName ?? 'text-ink'}`}>
                           {m.value}
                         </span>
                         {m.sub && <span className="block whitespace-nowrap text-caption text-muted">{m.sub}</span>}
@@ -138,7 +139,7 @@ export default function MetricStrip({
                 onClick={() => setGateOpen(v => !v)}
                 aria-expanded={gateOpen}
                 aria-controls={gateRegionId}
-                className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2"
+                className="flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 sm:px-6 text-left transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2"
               >
                 <span className="text-small text-ink">
                   条件の内訳を見る（{gateTotal}件中{gatePassedCount}件成立）
@@ -148,17 +149,20 @@ export default function MetricStrip({
 
               {gateOpen && (
                 <div id={gateRegionId} className="overflow-x-auto border-t border-border">
+                  {/* S-D4 レビュー W1: 文字の左端をそろえるのは1列目（pl-5 sm:pl-6）だけ。2列目は左右 12px（px-3）、3列目は右端だけ
+                      （pr-5 sm:pr-6）にして、幅 360px でも「実測: …」が折れにくいようにする。長い文（判定不能…）は折り返してよいので
+                      whitespace-nowrap は付けない（付けると横スクロールが出る） */}
                   <table className="w-full text-small">
                     <tbody>
                       {gateBreakdown.map((g, i) => (
                         <tr key={i} className="border-t border-border first:border-t-0">
-                          <th scope="row" className="px-4 py-3 text-left align-top font-normal text-ink-2">
+                          <th scope="row" className="py-3 pl-5 sm:pl-6 text-left align-top font-normal text-ink-2">
                             {g.label}
                           </th>
-                          <td className="px-4 py-3 text-right align-top font-mono tabular-nums text-muted">
+                          <td className="px-3 py-3 text-right align-top tabular-nums text-muted">
                             実測: {g.actualText}
                           </td>
-                          <td className="py-3 pr-4 text-right align-top">
+                          <td className="py-3 pr-5 sm:pr-6 text-right align-top">
                             {g.result === 'fail' ? (
                               <span className={PILL_WARNING}>不成立</span>
                             ) : g.result === 'pass' ? (

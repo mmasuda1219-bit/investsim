@@ -259,19 +259,23 @@ export interface ProConditionPickerProps {
 // 入力欄だけ。選択肢は選択チップ（角丸6px・選択中は --brand-tint の下地＋--brand の枠）。
 // radio は sr-only で残す（name / checked / onChange は不変）ので、キーボード操作時の枠は
 // チップ側（has-[:focus-visible]）に出す。
+// S-D4（2026-11-17）: 黒の地の選択チップ。選択中は --brand の輪郭を内側にもう1本（ring）足して 2px に見せ、
+// それ以外は面を塗らず（bg-transparent）、ホバーは輪郭だけ --ink にする（SPEC §2-E）。
+const CHIP_SELECTED = 'border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand'
+const CHIP_IDLE = 'border-border-input bg-transparent text-ink hover:border-ink'
 const chipClass = (selected: boolean) =>
   `relative inline-flex min-h-11 items-center rounded-field border px-3 py-2 text-small font-semibold cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus has-[:focus-visible]:outline-offset-2 ${
-    selected ? 'border-brand bg-brand-tint text-brand' : 'border-border-input bg-card text-ink hover:bg-surface'
+    selected ? CHIP_SELECTED : CHIP_IDLE
   }`
 // 入力欄（数字は16px・§6-18）
 const fieldClass =
-  'rounded-field border border-border-input bg-card px-3 py-2 text-body text-ink tabular-nums focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
+  'rounded-field bg-background border border-border-input px-3 py-2 text-body text-ink tabular-nums placeholder:text-muted hover:border-ink focus:border-ink focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
 // §6-1 文字ボタン（条件の追加＝補助の操作）
 const textButtonClass =
   'min-h-11 shrink-0 text-small font-semibold text-brand hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
 // §6-1 取り消し（副の形で文字が --danger）
 const removeButtonClass =
-  'min-h-11 rounded-field border border-border-input bg-card px-3 text-small font-semibold text-danger transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
+  'min-h-11 rounded-full border border-border-input bg-transparent px-4 text-small font-semibold text-danger transition-colors hover:border-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
 
 export default function ProConditionPicker({ onConditionChange }: ProConditionPickerProps) {
   const uid = useId()
@@ -361,7 +365,7 @@ export default function ProConditionPicker({ onConditionChange }: ProConditionPi
           {showTechnicalPicker && (
             <section className="space-y-2">
               <h2 id={`${uid}-rule`} className="text-small text-muted">テクニカル条件（1つ選択・売買タイミングの判定）</h2>
-              <div className="bg-card rounded-card px-4 py-4 space-y-4">
+              <div className="bg-card border border-border rounded-card p-5 sm:p-6 space-y-4">
               <div role="radiogroup" aria-labelledby={`${uid}-rule`} className="flex flex-wrap gap-2">
                 {RULES.map(rule => (
                   <label key={rule.id} className={chipClass(indicator === rule.id)}>
@@ -426,7 +430,7 @@ export default function ProConditionPicker({ onConditionChange }: ProConditionPi
                 評価用の売買基準（ベースライントリガー）— 下のファンダ条件は参加可否の判定のみに使われるため、
                 バックテストの売買タイミングにはこの基準を使います
               </h2>
-              <div className="bg-card rounded-card px-4 py-4 space-y-3">
+              <div className="bg-card border border-border rounded-card p-5 sm:p-6 space-y-3">
               <div role="radiogroup" aria-labelledby={`${uid}-baseline`} className="flex flex-wrap gap-2">
                 {BASELINE_TRIGGERS.map(t => (
                   <label key={t.id} className={chipClass(baselineTrigger === t.id)}>
@@ -469,9 +473,9 @@ export default function ProConditionPicker({ onConditionChange }: ProConditionPi
                   ＋ 条件を追加
                 </button>
               </div>
-              <div className="bg-card rounded-card">
+              <div className="bg-card border border-border rounded-card">
               {filters.length === 0 && (
-                <p className="px-4 py-4 text-small text-muted">
+                <p className="px-5 py-4 sm:px-6 text-small text-muted">
                   条件なし（
                   {analysisType === 'fundamental'
                     ? '評価用の売買基準のみでバックテストします'
@@ -480,7 +484,7 @@ export default function ProConditionPicker({ onConditionChange }: ProConditionPi
                 </p>
               )}
                 {filters.map(row => (
-                  <div key={row.key} className="mx-4 flex flex-wrap items-center gap-2 border-t border-border py-3 first:border-t-0">
+                  <div key={row.key} className="mx-5 sm:mx-6 flex flex-wrap items-center gap-2 border-t border-border py-3 first:border-t-0">
                     <select
                       value={row.metric}
                       onChange={e => updateFilter(row.key, { metric: e.target.value as FundamentalMetric })}
@@ -537,12 +541,12 @@ export default function ProConditionPicker({ onConditionChange }: ProConditionPi
                     ＋ 決算条件を追加
                   </button>
                 </div>
-                <div className="bg-card rounded-card">
+                <div className="bg-card border border-border rounded-card">
                 {dFilters.length === 0 && (
-                  <p className="px-4 py-4 text-small text-muted">条件なし（例: 売上高CAGR(3年) ≥ 10%、営業利益率の連続上昇期数 ≥ 2）</p>
+                  <p className="px-5 py-4 sm:px-6 text-small text-muted">条件なし（例: 売上高CAGR(3年) ≥ 10%、営業利益率の連続上昇期数 ≥ 2）</p>
                 )}
                   {dFilters.map(row => (
-                    <div key={row.key} className="mx-4 flex flex-wrap items-center gap-2 border-t border-border py-3 first:border-t-0">
+                    <div key={row.key} className="mx-5 sm:mx-6 flex flex-wrap items-center gap-2 border-t border-border py-3 first:border-t-0">
                       <select
                         value={row.metric}
                         onChange={e => updateDFilter(row.key, { metric: e.target.value as DerivedMetric })}

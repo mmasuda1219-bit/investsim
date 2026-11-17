@@ -15,7 +15,7 @@
 //
 // 3c-3（2026-09-14）: 囲いを外し、MetricStrip（3c-2）と同じ形にした（DESIGN.md §2・§5-1・§6-5・§6-6）。
 //   帯の外（灰の地の上）: 無彩色の札「過去5年の実測」＋見出し
-//   → 検証した売買ルール: 小見出しは帯の外、ルールの文は枠線の無い白い帯
+//   → 検証した売買ルール: 小見出しは帯の外、ルールの文は1つの面（S-D4 2026-11-17 から、輪郭 1px つきの黒い面＝bg-card border border-border rounded-card）
 //   → 状態・注意の行: 枠なしで --warning-ink、先頭の「※」だけ semibold（3c-1 の開示の注記と同じ）
 //   → 実測ファクト: 2列のタイルをやめて表1つ（左に項目・右に値・tabular-nums）
 //   → 往復の全件表示: 1件ずつの小箱をやめ、1つの帯の中の行
@@ -27,9 +27,9 @@ import InsightNote from './InsightNote'
 import { EXECUTION_PLAN_NOTE_LINES } from '@/lib/report/execution'
 import type { ExecutionPlan } from '@/lib/report/execution'
 
-// 札（§6-5・ピル型）。灰の地の上に置くので、無彩色の札は --card の面にする（MetricStrip と同じ）。
+// 札（§6-5）。S-D4（2026-11-17・SPEC §2-E）: 角丸 6px・面を塗らず --border の輪郭（MetricStrip と同じ）。
 // 「実測である」ことの表示で、選択中・現在地の意味ではないので紺青にはしない。
-const PILL_NEUTRAL = 'inline-block rounded-full px-2.5 text-small font-semibold whitespace-nowrap bg-card text-ink'
+const PILL_NEUTRAL = 'inline-block rounded-field px-2.5 text-small font-semibold whitespace-nowrap border border-border bg-transparent text-ink'
 
 export interface ExecutionPlanCardProps {
   plan: ExecutionPlan
@@ -47,10 +47,11 @@ export default function ExecutionPlanCard({ plan }: ExecutionPlanCardProps) {
 
       {/* 検証した売買ルール（ユーザーが選んだ条件の言語化）＋出口の明示。
           損切り・利確・保有期限が「無い」ことは正直にそのまま表示する（原則9）。
-          3c-3: 青い枠の箱をやめ、小見出しは帯の外、文は枠線の無い白い帯に載せる。 */}
+          3c-3: 青い枠の箱をやめ、小見出しは帯の外、文は1つの面に載せる。
+          S-D4（2026-11-17）: 面は輪郭 1px つきの黒い面。 */}
       <div className="space-y-1">
         <h3 className="text-small text-muted">検証した売買ルール（あなたが選んだ条件）</h3>
-        <div className="bg-card rounded-card px-4 py-3 space-y-1">
+        <div className="bg-card border border-border rounded-card px-5 py-4 sm:px-6 space-y-1">
           <p className="text-body font-medium text-ink max-w-[42rem]">{plan.ruleDescription}</p>
           {plan.exitLines.map((line, i) => (
             <p key={i} className="text-small text-ink-2 max-w-[42rem]">{line}</p>
@@ -78,24 +79,24 @@ export default function ExecutionPlanCard({ plan }: ExecutionPlanCardProps) {
           値にも「最後の約定は…」のような長い文があるので折り返しを許し、1行に収まるときだけ右に寄る形にする
           （whitespace-nowrap にするとスマホ幅で表がはみ出す）。 */}
       {plan.facts.length > 0 && (
-        <div className="bg-card rounded-card overflow-hidden">
+        <div className="bg-card border border-border rounded-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-small">
               <tbody>
                 {plan.facts.map((f, i) => (
                   <Fragment key={i}>
                     <tr className={i > 0 ? 'border-t border-border' : undefined}>
-                      <th scope="row" className={`px-4 text-left align-top font-normal text-muted ${f.sub ? 'pt-3' : 'py-3'}`}>
+                      <th scope="row" className={`px-5 sm:px-6 text-left align-top font-normal text-muted ${f.sub ? 'pt-3' : 'py-3'}`}>
                         {f.label}
                       </th>
-                      <td className={`px-4 text-right align-top tabular-nums ${f.sub ? 'pt-3' : 'py-3'}`}>
+                      <td className={`px-5 sm:px-6 text-right align-top tabular-nums ${f.sub ? 'pt-3' : 'py-3'}`}>
                         {/* 折り返すときは行の長さを揃える（最後の1〜2文字だけが次の行に落ちないように） */}
-                        <span className="inline-block text-left text-balance font-mono font-semibold text-ink">{f.value}</span>
+                        <span className="inline-block text-left text-balance font-semibold text-ink">{f.value}</span>
                       </td>
                     </tr>
                     {f.sub && (
                       <tr>
-                        <td colSpan={2} className="px-4 pb-3 pt-0.5">
+                        <td colSpan={2} className="px-5 sm:px-6 pb-3 pt-0.5">
                           {/* 全幅の補足が列の幅の配分を引っぱらないよう、幅の計算から外す（列幅は項目名と値だけで決まる） */}
                           <p className="[contain:inline-size] text-caption text-muted tabular-nums">{f.sub}</p>
                         </td>
@@ -116,9 +117,9 @@ export default function ExecutionPlanCard({ plan }: ExecutionPlanCardProps) {
           <p className="text-small text-muted max-w-[42rem]">
             完結した往復の全件表示（件数が少ないため、統計値ではなく1件ずつそのまま表示します）:
           </p>
-          <ul className="bg-card rounded-card">
+          <ul className="bg-card border border-border rounded-card">
             {plan.rawRoundTrips.map((line, i) => (
-              <li key={i} className="mx-4 border-t border-border py-3 text-small text-ink-2 font-mono tabular-nums first:border-t-0">
+              <li key={i} className="mx-5 sm:mx-6 border-t border-border py-3 text-small text-ink-2 tabular-nums first:border-t-0">
                 {line}
               </li>
             ))}
