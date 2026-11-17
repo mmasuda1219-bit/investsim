@@ -286,7 +286,7 @@ export default function ReviewRecordPage({ params }: { params: Promise<{ recordI
     return (
       <Ground>
         <Crumb />
-        <div className="bg-card rounded-card px-4 py-5 space-y-3">
+        <div className="bg-card border border-border rounded-card p-5 sm:p-6 space-y-3">
           <p className="text-body text-ink">
             ここには、<strong className="font-semibold">あなたが</strong>買う前に書いた理由と、そのあとの株価が並びます。
           </p>
@@ -294,7 +294,7 @@ export default function ReviewRecordPage({ params }: { params: Promise<{ recordI
             記録はアカウントに保存されるので、ログインが必要です。{SHOW_AI_WATCH ? '「AIの判断を読む」「くらべる」' : '「くらべる」'}はログインなしで使えます。
           </p>
           <div className="flex flex-wrap items-center gap-4 pt-1">
-            <LoginLink className="inline-flex h-12 items-center justify-center rounded-card bg-brand px-5 text-body font-semibold text-on-brand transition-colors hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2">
+            <LoginLink className="inline-flex h-12 items-center justify-center rounded-full bg-brand px-5 text-body font-semibold text-on-brand transition-colors hover:bg-brand-strong active:translate-y-px focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2">
               ログインして記録を読み返す
             </LoginLink>
             {/* /watch は SHOW_AI_WATCH（lib/features.ts）で出し分ける。公開か全面非表示かの二択。ログイン状態で分けない */}
@@ -372,7 +372,7 @@ export default function ReviewRecordPage({ params }: { params: Promise<{ recordI
               <p className="text-small text-muted">{record.name}</p>
             </div>
             {/* 判定バッジ（常時）。「まだ」を書かない＝いつか判定する約束にしない */}
-            <span className="max-w-full sm:max-w-[22rem] rounded-card border border-border bg-surface px-3 py-1 text-caption text-ink">{BADGE}</span>
+            <span className="max-w-full sm:max-w-[22rem] rounded-field border border-border px-3 py-1 text-caption text-ink">{BADGE}</span>
           </div>
           <p className="text-small text-ink-2 tabular-nums">
             買った日 {formatDate(record.entryAt)} → {soldLine}
@@ -381,8 +381,8 @@ export default function ReviewRecordPage({ params }: { params: Promise<{ recordI
             </span>
           </p>
           <p className="flex flex-wrap gap-2">
-            <span className="rounded-full bg-surface px-2 text-caption text-ink">{record.source === 'past' ? '実際の取引の記録' : '練習場の売買'}</span>
-            <span className="rounded-full bg-surface px-2 text-caption text-ink tabular-nums">{record.shares.toLocaleString()}株</span>
+            <span className="rounded-field border border-border px-2 text-caption text-ink">{record.source === 'past' ? '実際の取引の記録' : '練習場の売買'}</span>
+            <span className="rounded-field border border-border px-2 text-caption text-ink tabular-nums">{record.shares.toLocaleString()}株</span>
           </p>
         </header>
       </div>

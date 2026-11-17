@@ -180,7 +180,7 @@ export function EarningsScenes({ scenes, barsFetchedAt, secFetchedAt, idSuffix }
         {/* 3つの数: 同じ大きさ・同じ色・固定の順。札も数も全部同じ class（1b-1 と同じ定数・同じ形） */}
         <dl className="grid grid-cols-3 gap-2 max-w-[24rem]" data-earnings-counts="">
           {SIMILAR_COUNT_ORDER.map(k => (
-            <div key={k} className="rounded-card border border-border bg-surface px-3 py-2 min-w-0" data-earnings-count={k}>
+            <div key={k} className="rounded-card border border-border px-3 py-2 min-w-0" data-earnings-count={k}>
               <dt className="text-small text-ink">{SIMILAR_COUNT_LABEL[k]}</dt>
               <dd className="text-body text-ink tabular-nums">{similarCountText(scenes[k])}</dd>
             </div>

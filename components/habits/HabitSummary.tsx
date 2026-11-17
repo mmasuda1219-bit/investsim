@@ -67,7 +67,7 @@ type Row = { label: string; value: string }
 /** 区分の行（label 左・件数 右）。行の区切りは border-t。390px で折り返す */
 function Rows({ rows }: { rows: Row[] }) {
   return (
-    <dl className="bg-card rounded-card px-4">
+    <dl className="bg-card border border-border rounded-card px-5 sm:px-6">
       {rows.map((r, i) => (
         <div key={`${r.label}-${i}`} className="border-t border-border first:border-t-0 flex items-baseline justify-between gap-3 py-3">
           <dt className="min-w-0 text-small text-ink">{r.label}</dt>
@@ -173,7 +173,7 @@ function Group({ g }: { g: HabitGroup }) {
           {g.phrase.phrases.length === 0 ? (
             <p className="text-small text-ink">{PHRASE_NONE}</p>
           ) : (
-            <ul className="bg-card rounded-card px-4">
+            <ul className="bg-card border border-border rounded-card px-5 sm:px-6">
               {g.phrase.phrases.map((p, i) => (
                 <li key={`${p.text}-${i}`} className="border-t border-border first:border-t-0 py-3 space-y-1">
                   <p className="text-body text-ink whitespace-pre-line break-words max-w-[42rem]" data-habit-quote="">「{p.text}」</p>

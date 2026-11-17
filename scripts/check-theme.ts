@@ -51,6 +51,7 @@
 
 import fs from 'fs'
 import path from 'path'
+import { spawnSync } from 'child_process'
 
 const ROOT = process.cwd()
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
@@ -686,6 +687,211 @@ function learnChecks() {
   check('半透明の重ね（opacity-・色/数字）と backdrop を /learn に持ち込んでいない（R11）', alpha.length === 0, alpha.join(', '))
 }
 
+function reviewChecks() {
+  // S-D5（2026-11-17。正は docs/design/home-2026-11-14/SPEC.md §2-E「共通」「S-D5 /review」「図の点検」・§2-D 8 の持ち越し一覧）。
+  // 見た目の値だけを固定する。節の並び・文言・字の段階・法務の注記・点の計算は check-review* / check-headings が見る。
+  // 「無いこと」を見る検査は、状態付き（hover:… / sm:… / disabled:…）のクラスも数える（S-D3 のレビュー W2 と同じ作り）。
+  console.log('■ /review の見た目（S-D5・app/review/**・components/review-report/**・components/habits/HabitSummary.tsx）')
+  const PAGE = 'app/review/page.tsx'
+  const REC = 'app/review/[recordId]/page.tsx'
+  const BF = 'app/review/backfill/page.tsx'
+  const HAB = 'components/habits/HabitSummary.tsx'
+  const RR = 'components/review-report/'
+  const parts = walkFiles(['components/review-report'], /\.tsx?$/).map(rel).sort()
+  const files = [PAGE, REC, BF, HAB, ...parts]
+  const src = new Map(files.map(f => [f, stripTsComments(read(f))] as const))
+  const of = (f: string) => src.get(f) ?? ''
+  const t = of(PAGE), rec = of(REC), bf = of(BF), hab = of(HAB)
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  /** クラス名として現れる回数（bg-card が bg-card-x に当たらない。直前の `:` は除外しない＝hover:bg-card も数える） */
+  const countClass = (s: string, cls: string) => (s.match(new RegExp('(?<![\\w-])' + esc(cls) + '(?![\\w-])', 'g')) ?? []).length
+  const count = (s: string, sub: string) => s.split(sub).length - 1
+  /** const NAME = '…'（1行）の中身 */
+  const constOf = (s: string, name: string) => new RegExp('const ' + name + " = '([^'\\n]*)'").exec(s)?.[1] ?? null
+  const short = (f: string) => f.replace(RR, '').replace('app/review/', 'review/').replace('components/habits/', '')
+  /** ファイルごとの件数（0 件のファイルは載せない）。期待との突き合わせと FAIL のときの手がかりに使う */
+  const tally = (cls: string) => files.map(f => [short(f), countClass(of(f), cls)] as const).filter(([, n]) => n > 0)
+  const where = (cls: string) => tally(cls).map(([f, n]) => `${f} ${n}`).join('・')
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+  check('検査の対象: app/review の3画面・HabitSummary・components/review-report の 17 ファイル（部品 9・補助 2・図 6。増減したらこの節の対象を見直す）',
+    parts.length === 17 && [PAGE, REC, BF, HAB].every(exists), parts.map(short).join(', '))
+  // この節の対象は固定の3ファイル（PAGE・REC・BF）。app/review に画面や部品が増えたら、ここで落ちて対象への入れ忘れに気づく（レビュー S3・2026-11-17）
+  const reviewTsx = walkFiles(['app/review'], /\.tsx$/).map(rel).sort()
+  check('検査の対象: app/review 配下の .tsx は page.tsx・[recordId]/page.tsx・backfill/page.tsx の3つだけ（増減したら、この節の対象のリストを直す）',
+    same(reviewTsx, [PAGE, REC, BF].sort()), reviewTsx.join(', '))
+
+  // 使うクラスの色名・角丸が @theme inline に実在する（無い名前を書くと Tailwind は黙って何も出さない）
+  const themeDecl = declarations(cssBlock(stripCssComments(read('app/globals.css')), '@theme inline') ?? '')
+  const NEEDED = ['--color-card', '--color-background', '--color-surface', '--color-border', '--color-border-input', '--color-ink', '--color-ink-2', '--color-muted',
+    '--color-brand', '--color-brand-strong', '--color-brand-tint', '--color-on-brand', '--color-focus', '--color-danger', '--color-warning-ink', '--color-warning-tint',
+    '--radius-field', '--radius-card']
+  const missing = NEEDED.filter(n => !themeDecl.has(n))
+  check('/review が使う色・角丸の名前が @theme inline に実在する（ring-brand・bg-background・border-border-input・rounded-field ほか）', missing.length === 0, missing.join(', '))
+
+  // 面: --card と地の差は 1.10。必ず 1px の輪郭と対（DESIGN.md §6-6・SPEC §2-D 8「線なしの bg-card rounded-card 面」）
+  // 面の書き方は3通りだけ（並びが違うだけで同じ4クラス）。それ以外の bg-card は下の「例外」に名前で挙げたものだけ
+  const FACE_FORMS = ['bg-card border border-border rounded-card', 'bg-card rounded-card border border-border', 'rounded-card bg-card border border-border']
+  const faces = (s: string) => FACE_FORMS.reduce((n, f) => n + count(s, f), 0)
+  const bare = files.map(f => [short(f), countClass(of(f), 'bg-card') - faces(of(f))] as const).filter(([, n]) => n !== 0)
+  check('面: bg-card は必ず「bg-card＋border border-border＋rounded-card」の組。例外は /review のレールの丸印（線を隠す下地）と LuckQuadrant のマス（縁は edge で足す）の2つだけ',
+    same(bare, [['review/page.tsx', 1], ['LuckQuadrant.tsx', 1]]) && t.includes('rounded-full border-2 border-brand bg-card" />'), JSON.stringify(bare))
+  check('面: /review は 7 つ（骨組み・未ログイン・空の状態・記録の一覧・仮想資金の行・保有の表・やり直す）とも輪郭つき。[recordId] は 6 つ・backfill は FACE と未ログインの 2 つ・HabitSummary は dl と ul の 2 つ',
+    faces(t) === 7 && faces(rec) === 6 && faces(bf) === 2 && faces(hab) === 2, `${faces(t)} / ${faces(rec)} / ${faces(bf)} / ${faces(hab)}`)
+  // レビュー S2（2026-11-17）: [recordId] だけ余白を変えていないのは意図。凍結が解けて部品側を直すときは、この検査と一緒に px-5 sm:px-6 へ動かす
+  check('面: [recordId] の未ログイン以外の5面（読み込み中・書いたことのカード・売るときに書いたこと・言ったこと vs やったこと・起きたことの頻度）は px-4 のまま＝同じ画面に並ぶ凍結中の PremiseChain・PrimarySources（px-4）と文字の左端をそろえるため。p-5 / px-5 にしない',
+    count(rec, 'bg-card rounded-card border border-border') === 5 && (rec.match(/className="bg-card rounded-card border border-border (?:[^"]* )?px-4[ "]/g) ?? []).length === 5
+    && countClass(rec, 'px-4') === 5 && countClass(rec, 'px-5') === 1 && countClass(rec, 'p-5') === 1
+    && stripTsComments(read('components/review/PremiseChain.tsx')).includes('<ol className="bg-card rounded-card border border-border px-4 py-4">')
+    && stripTsComments(read('components/review/PrimarySources.tsx')).includes('<div className="bg-card rounded-card border border-border px-4 py-3 space-y-3">'),
+    `px-4 ${countClass(rec, 'px-4')}・px-5 ${countClass(rec, 'px-5')}・p-5 ${countClass(rec, 'p-5')}`)
+  check('面: /review の面の余白は p-5 sm:p-6（未ログイン・空の状態・記録の一覧・やり直す）・行の帯は左右だけ 20px／24px（px-5 … sm:px-6・mx-5 sm:mx-6）。旧い px-4 py-5 / px-4 py-4 / mx-4 が無い',
+    count(t, 'bg-card border border-border rounded-card p-5 sm:p-6') === 4 && t.includes('<dl className="bg-card border border-border rounded-card px-5 py-3 sm:px-6 min-h-14 ')
+    && t.includes('<li key={i} className="mx-5 sm:mx-6 border-t border-border first:border-t-0 min-h-14 ') && countClass(t, 'mx-4') === 0 && countClass(t, 'p-4') === 0 && !/px-4 py-[45]/.test(t))
+  check('表（/review の保有）: 文字の左端・右端を面にそろえる＝1列目だけ pl-5 … sm:pl-6・最後の列だけ pr-5 … sm:pr-6（見出し行と本体の両方）。見出し行の bg-surface は現状のまま',
+    t.includes('<th className="text-left pl-5 pr-4 py-2 sm:pl-6 font-normal whitespace-nowrap">持っている銘柄</th>') && t.includes('<th className="text-right pl-4 pr-5 py-2 sm:pr-6 font-normal whitespace-nowrap">増減</th>')
+    && t.includes('<td className="pl-5 pr-4 py-3 sm:pl-6 min-w-[10rem]">') && t.includes('<td className="pl-4 pr-5 py-3 sm:pr-6 text-right tabular-nums">') && t.includes('<tr className="bg-surface text-muted">'))
+  check('HabitSummary: dl と ul は bg-card border border-border rounded-card px-5 sm:px-6（線なしの面が無い）',
+    hab.includes('<dl className="bg-card border border-border rounded-card px-5 sm:px-6">') && hab.includes('<ul className="bg-card border border-border rounded-card px-5 sm:px-6">'))
+
+  const OLD = ['rounded-xl', 'rounded-lg', 'rounded-md', 'bg-panel', 'bg-accent', 'text-on-accent', 'shadow-xl', 'hover:bg-border', 'focus:outline-none', 'focus:border-brand']
+  const old = OLD.filter(c => tally(c).length > 0)
+  check('旧い形（rounded-xl / rounded-lg / rounded-md / bg-panel / bg-accent / text-on-accent / shadow-xl / hover:bg-border / focus:outline-none / focus:border-brand）が残っていない', old.length === 0, old.map(c => `${c}: ${where(c)}`).join(' | '))
+  check('等幅書体（font-mono）を使わない（DESIGN.md §5-2）。backfill の銘柄コードは font-semibold text-ink tabular-nums', where('font-mono') === '' && bf.includes('<span className="font-semibold text-ink tabular-nums">{t.symbol}</span>'), where('font-mono'))
+
+  // 白い塗り（bg-brand）は主ボタンだけ: /review 2（「過去の取引を入れる」＋未ログインのログイン。同時には出ない）・[recordId] 1（未ログイン）・backfill 2（未ログイン＋送るボタン。同時には出ない）
+  check('白い塗り（bg-brand / text-on-brand）は主ボタンだけ: /review 2・[recordId] 1・backfill 2。部品（review-report・HabitSummary）は塗らない',
+    same(tally('bg-brand'), [['review/page.tsx', 2], ['review/[recordId]/page.tsx', 1], ['review/backfill/page.tsx', 2]]) && same(tally('text-on-brand'), tally('bg-brand')), `${where('bg-brand')} ／ ${where('text-on-brand')}`)
+  const lead = /<Link\s+href="\/review\/backfill"\s+className="([^"]*)"\s*>\s*過去の取引を入れる/.exec(t)?.[1] ?? ''
+  check('主ボタン（/review「過去の取引を入れる」）: h-14 rounded-full・bg-brand text-on-brand・hover:bg-brand-strong active:translate-y-px・キーボードの枠（rounded-card でない）',
+    lead === 'inline-flex h-14 w-full sm:w-auto items-center justify-center rounded-full bg-brand px-8 text-body font-semibold text-on-brand transition-colors hover:bg-brand-strong active:translate-y-px focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2', lead)
+  const LOGIN = '<LoginLink className="inline-flex h-12 items-center justify-center rounded-full bg-brand px-5 text-body font-semibold text-on-brand transition-colors hover:bg-brand-strong active:translate-y-px focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2">'
+  check('未ログインのログイン（/review・[recordId]）: h-12 のピル・主ボタンの形', count(t, LOGIN) === 1 && count(rec, LOGIN) === 1)
+  check('副ボタン（/review）: 空の状態の /trade は h-12 rounded-full border border-border-input bg-transparent … hover:border-ink hover:bg-surface',
+    /href="\/trade"\s+className="inline-flex h-12 items-center justify-center rounded-full border border-border-input bg-transparent px-5 text-body font-semibold text-ink transition-colors hover:border-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"/.test(t))
+  check('副ボタン（/review「記録をすべて消す」）: 同じ副ボタンの形・文字は --danger のまま（この画面で唯一の赤いボタン）',
+    t.includes('className="shrink-0 whitespace-nowrap h-11 rounded-full border border-border-input bg-transparent px-4 text-small font-semibold text-danger transition-colors hover:border-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"'))
+  check('ピル（rounded-full）は押せるボタンと丸印だけ: /review 5（主2・副2・レールの丸印）・[recordId] 1・backfill 2・LuckQuadrant 1（マスの中の丸）。札はピルにしない',
+    same(tally('rounded-full'), [['review/page.tsx', 5], ['review/[recordId]/page.tsx', 1], ['review/backfill/page.tsx', 2], ['LuckQuadrant.tsx', 1]]), where('rounded-full'))
+
+  // 札: 角丸 6px。無彩色は面を塗らず --border の輪郭（R11: 半透明の面 --surface の上に文字を置かない）
+  const TAG = 'rounded-field border border-border px-2 text-caption text-ink'
+  check('札（/review の日付レール）: 「実際の取引の記録」「この回」は rounded-field border border-border … text-caption text-ink（bg-surface・rounded-full でない）',
+    count(t, `<span className="${TAG}">`) === 2 && t.includes(`<span className="${TAG}">実際の取引の記録</span>`) && t.includes(`{flagged && <span className="${TAG}">この回</span>}`))
+  check('札（[recordId]）: 出どころ・株数の2つも同じ形',
+    count(rec, TAG) === 2 && rec.includes(`<span className="${TAG}">{record.source === 'past' ? '実際の取引の記録' : '練習場の売買'}</span>`) && rec.includes(`<span className="${TAG} tabular-nums">`))
+  check('[recordId] の BADGE: rounded-field border border-border … text-caption text-ink（bg-surface を外した＝R11・rounded-card でない）',
+    rec.includes('<span className="max-w-full sm:max-w-[22rem] rounded-field border border-border px-3 py-1 text-caption text-ink">{BADGE}</span>'))
+  // --surface（半透明）が残ってよい所を名前で固定する: 骨組み・表の見出し行・面の中の副ボタンのホバー・押せないボタン
+  check('bg-surface が残るのは /review 5（骨組みの棒2・表の見出し行1・副ボタンのホバー2）と backfill 1（押せない送るボタン）だけ。[recordId]・HabitSummary・review-report の部品には無い',
+    same(tally('bg-surface'), [['review/page.tsx', 5], ['review/backfill/page.tsx', 1]]) && count(t, 'rounded-field bg-surface" />') === 2 && count(t, 'hover:border-ink hover:bg-surface') === 2 && bf.includes('disabled:bg-surface'), where('bg-surface'))
+
+  // レポートの部品
+  const toc = of(RR + 'ReportToc.tsx')
+  check('ReportToc: 札のホバーは線を --ink に（hover:border-ink・面を塗らない）。PC は線を透明で持ち md:hover:border-ink（md:border-0 で線ごと消さない）',
+    toc.includes('className="flex items-baseline gap-2 whitespace-nowrap rounded-field border border-border px-3 py-1.5 text-small text-ink hover:border-ink md:border-transparent md:px-2 md:whitespace-normal md:hover:border-ink"')
+    && countClass(toc, 'md:border-0') === 0)
+  const lq = of(RR + 'LuckQuadrant.tsx')
+  check('LuckQuadrant: 4マスとも rounded-card bg-card＋縁（段で面の色を変えない）。「運」（QUADRANT_EMPHASIS）だけ border-2 border-ink・ほかは border border-border',
+    lq.includes('<div className={\x60rounded-card bg-card ${edge} p-3 space-y-2 min-w-0\x60} data-report-quadrant={k}>') && lq.includes("const edge = emphasis ? 'border-2 border-ink' : 'border border-border'")
+    && lq.includes('const emphasis = k === QUADRANT_EMPHASIS') && !/\bground\b/.test(lq) && countClass(lq, 'border-2') === 1)
+  {
+    // ホームの4マス（components/entry/home.module.css）と同じ値であること。ホーム側は読むだけ（値の正は check-entry）
+    const home = stripCssComments(read('components/entry/home.module.css'))
+    const cell = declarations(cssBlock(home, '.quadCell') ?? '')
+    // .quadLuck は1行の規則（{ … } が同じ行）なので cssBlock でなく正規表現で読む
+    const luck = /\.quadLuck\s*\{\s*border:\s*([^;}]+);\s*\}/.exec(home)?.[1].trim()
+    check('LuckQuadrant とホームの4マスがそろっている: .quadCell は面 var(--card)・線 1px solid var(--border)・角丸 var(--r-card)（＝20px。Tailwind 側の --radius-card も 20px）、.quadLuck は 2px solid var(--ink)',
+      cell.get('background') === 'var(--card)' && cell.get('border') === '1px solid var(--border)' && cell.get('border-radius') === 'var(--r-card)' && luck === '2px solid var(--ink)'
+      && /--r-card:\s*20px/.test(home) && themeDecl.get('--radius-card') === '20px',
+      `${cell.get('background')} / ${cell.get('border')} / ${cell.get('border-radius')} / ${luck} / --radius-card ${themeDecl.get('--radius-card')}`)
+  }
+  const TILE = 'className="rounded-card border border-border px-3 py-2 min-w-0"'
+  check('SimilarScenes・EarningsScenes: 3つの数の札は面を塗らず --border の輪郭だけ（2つの部品で同じ class）',
+    of(RR + 'SimilarScenes.tsx').includes(`${TILE} data-similar-count={k}`) && of(RR + 'EarningsScenes.tsx').includes(`${TILE} data-earnings-count={k}`))
+
+  // 図: 系列色・棒・レーダー・材料の塗り分けは S-D5 で触らない（SPEC §2-E「CompletenessBars・DivergingBars・Radar・MATERIAL_FILL 不変」）。
+  // 比べる相手は固定の blob（S-D4 のコミット 8c0b4e0 の時点。HEAD と比べるとコミット後は自分自身と比べることになる）。
+  // 図を意図して直すスライスでは、この表を新しい blob に差し替える（git hash-object <path>）
+  {
+    const FROZEN: Record<string, string> = {
+      'components/review-report/charts/CompletenessBars.tsx': 'acefcfb5d65950b76f4ca6bd59d07721ab88dda5',
+      'components/review-report/charts/DivergingBars.tsx': 'b29ecd594292e859e47ee9da9ec0fd211996b88b',
+      'components/review-report/charts/Radar.tsx': '034658f023d08dfc8f2942423144f02a0f5b13af',
+      'components/review-report/charts/ScoreLine.tsx': 'ea0ac2c39a2716524ce513dae8fb4b7addf35470',
+      'components/review-report/charts/MonthBars.tsx': 'a37dd6c69355d331621b01d2c54ece43ad310cfc',
+      'components/review-report/charts/Donut.tsx': '8ac4ca35686e224f5821084d090a49af8e173c10',
+      'components/review-report/palette.ts': 'ecca342da2784173eddce1a7cff5cba13f671f07',
+    }
+    const changed = Object.entries(FROZEN).filter(([f, blob]) => {
+      const r = spawnSync('git', ['hash-object', '--', f], { cwd: ROOT, encoding: 'utf8' })
+      return r.status !== 0 || r.stdout.trim() !== blob
+    }).map(([f]) => short(f))
+    check('図の部品 6 つ（CompletenessBars・DivergingBars・Radar・ScoreLine・MonthBars・Donut）と palette.ts（MATERIAL_FILL）は S-D4 の時点（8c0b4e0）から無変更', changed.length === 0, changed.join(', '))
+    const sl = of(RR + 'charts/ScoreLine.tsx'), rd = of(RR + 'charts/Radar.tsx')
+    // 基準の線（軸・目盛り・前回の形）は 1px〜1.5px の無彩色で、系列（SERIES.you）より先に描く＝後ろに回る
+    // ※ いまは上の blob 凍結が先に落ちるので重複して見える。図を直して FROZEN の表を差し替えたときに効く検査（レビュー S1・2026-11-17）
+    check('図: 基準の線は細い無彩色で系列の後ろ（ScoreLine は --axis / --border の 1px の線が path より前・Radar は目盛り 1px と前回の破線が今回の形より前）',
+      sl.indexOf('stroke="var(--axis)" strokeWidth={1}') > 0 && sl.indexOf('stroke="var(--border)" strokeWidth={1}') > 0 && sl.indexOf('stroke="var(--border)" strokeWidth={1}') < sl.indexOf('<path')
+      && rd.indexOf('stroke="var(--border)" strokeWidth={1}') > 0 && rd.indexOf('{previous && <polygon') > rd.indexOf('stroke="var(--border)" strokeWidth={1}') && rd.indexOf('{previous && <polygon') < rd.indexOf('strokeWidth={SERIES.you.width}'))
+  }
+
+  // ── /review/backfill ──
+  check('backfill 面: FACE は p-5 sm:p-6 rounded-card bg-card border border-border・<section> は4つとも FACE（何を・買ったとき・その後・記録済み）',
+    constOf(bf, 'FACE') === 'p-5 sm:p-6 rounded-card bg-card border border-border' && count(bf, '<section') === 4 && (bf.match(/<section className=\{\x60\$\{FACE\} space-y-[34]\x60\}>/g) ?? []).length === 4, constOf(bf, 'FACE') ?? '無い')
+  check('backfill 未ログイン: 面は rounded-card bg-card border border-border・ログインは h-12 のピル（主ボタンの形＋キーボードの枠）',
+    bf.includes('<div className="rounded-card bg-card border border-border p-8 text-center space-y-4">')
+    && bf.includes('<LoginLink className={\x60inline-flex h-12 items-center justify-center rounded-full bg-brand px-5 text-sm font-medium text-on-brand transition-colors hover:bg-brand-strong active:translate-y-px ${FOCUS_RING}\x60} />'))
+  // 入力欄: /trade と同じ形（面は地の色・輪郭は 3:1 以上の --border-input。--border は 1.55 で部品の輪郭に足りない＝SPEC §2-D 8）
+  const trade = stripTsComments(read('app/trade/page.tsx'))
+  const FIELD = constOf(bf, 'FIELD') ?? ''
+  check('backfill 入力欄: FIELD は w-full px-3 py-2 rounded-field bg-background border text-ink placeholder:text-muted＋focus-visible の枠（輪郭に --border を使わない）。/trade の FIELD と違うのは幅と字の大きさだけ',
+    FIELD === 'w-full px-3 py-2 rounded-field bg-background border text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
+    && FIELD.replace('w-full ', '') === (constOf(trade, 'FIELD') ?? '').replace('text-base ', '') && countClass(FIELD, 'border-border') === 0, FIELD)
+  check('backfill 入力欄: FIELD_OK は border-border-input hover:border-ink focus:border-ink・FIELD_ERROR は border-danger（/trade と同じ値）',
+    constOf(bf, 'FIELD_OK') === 'border-border-input hover:border-ink focus:border-ink' && constOf(bf, 'FIELD_ERROR') === 'border-danger'
+    && constOf(bf, 'FIELD_OK') === constOf(trade, 'FIELD_OK') && constOf(bf, 'FIELD_ERROR') === constOf(trade, 'FIELD_ERROR'))
+  const fieldUses = (bf.match(/className=\{\x60\$\{FIELD\} (?:\$\{FIELD_OK\}|\$\{dateOrder \? FIELD_OK : FIELD_ERROR\}) text-(?:base|sm)(?: tabular-nums)?\x60\}/g) ?? []).length
+  check('backfill 入力欄: <input> は6つ（銘柄・株数・買った日・買値・売った日・売値）のまま・6つとも FIELD（S-D5 で欄を足していない・字の大きさは欄ごとに元のまま）',
+    count(bf, '<input') === 6 && fieldUses === 6 && count(bf, '<textarea') === 0 && count(bf, '<select') === 0 && count(bf, '${FIELD_OK} text-base\x60') === 1
+    && count(bf, '${FIELD_OK} text-sm tabular-nums\x60') === 2 && count(bf, '${FIELD_OK} text-base tabular-nums\x60') === 2, `input ${count(bf, '<input')}・FIELD ${fieldUses}`)
+  check('backfill 入力欄: 売った日は、買った日より前のときだけ FIELD_ERROR（aria-invalid と直下の文 #bf-sellday-err を結ぶ。出る条件と文は元のまま）',
+    bf.includes('className={\x60${FIELD} ${dateOrder ? FIELD_OK : FIELD_ERROR} text-base tabular-nums\x60}') && bf.includes('aria-invalid={!dateOrder || undefined}')
+    && bf.includes("aria-describedby={!dateOrder ? 'bf-sellday-err' : undefined}") && bf.includes('<p id="bf-sellday-err" className="text-sm text-danger">売った日は買った日より後にしてください</p>'))
+  // 理由の入力欄（部品 components/ReasonFields.tsx は凍結中＝check-lab-9983 (f)。/trade と同じ包みから同じ形にする）
+  const skinOf = (s: string) => {
+    const body = s.slice(s.indexOf('const REASON_SKIN = ['), s.indexOf("].join(' ')"))
+    return [...body.matchAll(/'([^']*)'/g)].flatMap(m => m[1].split(' ')).filter(Boolean).sort()
+  }
+  check('backfill 理由の入力欄: REASON_SKIN は /trade の REASON_SKIN と同じ 12 クラス（過不足なし）',
+    skinOf(bf).length === 12 && same(skinOf(bf), skinOf(trade)), skinOf(bf).filter(c => !skinOf(trade).includes(c)).concat(skinOf(trade).filter(c => !skinOf(bf).includes(c))).join(', '))
+  check('backfill 理由の入力欄: <ReasonFields> は2つ（買ったとき・売ったとき）とも <div className={REASON_SKIN}> の直下',
+    count(bf, '<ReasonFields') === 2 && (bf.match(/<div className=\{REASON_SKIN\}>\s*<ReasonFields\b/g) ?? []).length === 2)
+  // 「まだ持っている／もう売った」
+  const sold = bf.slice(bf.indexOf('{([false, true] as const).map(v => ('), bf.indexOf('{!sold && ('))
+  check('backfill「まだ持っている／もう売った」: aria-pressed={sold === v}・選択中は SELECTED（border border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand）・それ以外は IDLE（/trade の銘柄チップと同じ）',
+    sold.includes('aria-pressed={sold === v}') && sold.includes('sold === v ? SELECTED : IDLE') && constOf(bf, 'SELECTED') === 'border border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand'
+    && constOf(bf, 'SELECTED') === constOf(trade, 'SELECTED') && constOf(bf, 'IDLE') === 'border border-border-input text-ink-2 hover:text-ink hover:border-ink' && trade.includes(`symbol === s ? SELECTED : '${constOf(bf, 'IDLE')}'`),
+    `${constOf(bf, 'SELECTED')} / ${constOf(bf, 'IDLE')}`)
+  check('backfill「まだ持っている／もう売った」: 角丸は rounded-field・押せる範囲 44px（min-h-11）・キーボードの枠。白塗り（bg-brand / bg-accent）もピルも持たない',
+    sold.includes('className={\x60flex-1 min-h-11 px-3 py-2 rounded-field text-sm font-semibold transition-colors ${FOCUS_RING} ${') && countClass(sold, 'bg-brand') === 0 && countClass(sold, 'text-on-brand') === 0 && countClass(sold, 'rounded-full') === 0)
+  // 送るボタン（主ボタン・1画面に1つ）
+  const submitBtn = /disabled=\{!canSubmit\}\s*onClick=\{submit\}\s*className=\{\x60([^\x60]*)\x60\}/.exec(bf)?.[1] ?? ''
+  check('backfill 送るボタン: w-full h-12 rounded-full・bg-brand text-on-brand・enabled:hover:bg-brand-strong・enabled:active:translate-y-px・押せないときは disabled:bg-surface disabled:text-muted disabled:border disabled:border-border',
+    submitBtn.startsWith('w-full h-12 rounded-full ') && submitBtn.includes('bg-brand text-on-brand enabled:hover:bg-brand-strong enabled:active:translate-y-px')
+    && ['disabled:bg-surface', 'disabled:text-muted', 'disabled:border', 'disabled:border-border', 'disabled:cursor-not-allowed'].every(c => submitBtn.split(' ').includes(c)) && submitBtn.includes('${FOCUS_RING}'), submitBtn)
+  check('backfill 記録済みの行: 面を塗らず border border-border rounded-field（面の中の行）', bf.includes('<li key={t.id} className="flex items-center gap-3 text-sm border border-border rounded-field px-3 py-2">'))
+  {
+    // 赤は入力の誤りと取り消せない操作だけ。接頭辞も状態付き（hover:text-danger）も限定せずに数える
+    const skinBody = bf.slice(bf.indexOf('const REASON_SKIN = ['), bf.indexOf("].join(' ')"))
+    const dangers = (bf.replace(skinBody, '').match(/(?<![\w])[a-z-]*-danger(?:-tint)?(?![\w-])/g) ?? []).length
+    check('backfill 赤（-danger）は REASON_SKIN の外に4か所だけ: FIELD_ERROR・売った日の文・記録の失敗・「消す」のホバー', dangers === 4, String(dangers))
+  }
+
+  const alpha = files.filter(f => /(?:bg|text|border|ring|outline|shadow|fill|stroke|decoration)-[^\s'"\x60]+\/\d|opacity-[\d\[]|backdrop-/.test(of(f)))
+  check('半透明の重ね（opacity-・色/数字）と backdrop を /review に持ち込んでいない（R11）', alpha.length === 0, alpha.map(short).join(', '))
+}
+
 function forbiddenColorChecks() {
   console.log('■ 使わない色（SPEC §2-G 5）')
   // 手本（Claude Design の Main.dc.html）の注記色 #6E6E73 は地の上 4.14 で文字 4.5 未達。--muted #8E8E93 を使う
@@ -801,6 +1007,7 @@ navChecks()
 routeChecks()
 tradeChecks()
 learnChecks()
+reviewChecks()
 forbiddenColorChecks()
 logoChecks()
 chartChecks()
@@ -819,6 +1026,7 @@ console.log('          --muted が --surface・--brand-tint をカードに重�
 console.log('          AuthMenu の文字ボタン／系列5色が面 #0F0F0F の上で 3:1／光の玉の芯の上の比（情報のみ・閾値は S-D2a）')
 console.log('  S-D3 で足した: 「/trade の見た目」の節（面・白い塗りは記録ボタン1つ・選択中の形と aria-pressed・入力欄の輪郭・LoginLink・旧い形の不在）。既存の検査は変えていない')
 console.log('  S-D4 で足した: 「/learn の見た目」の節（面と輪郭・ピルのボタン・白い塗りは1か所・選択チップ5か所・札・入力欄・等幅書体と旧い形の不在）。既存の検査は変えていない')
+console.log('  S-D5 で足した: 「/review の見た目」の節（面と輪郭・主ボタンと副ボタンのピル・札と BADGE・bg-surface の残る所・ReportToc・LuckQuadrant とホームの4マス・図の部品の無変更・backfill の入力欄と選択中と送るボタン）。既存の検査は変えていない')
 console.log('')
 console.log(`PASS ${passed} 件 / FAIL ${failed} 件`)
 if (failed) process.exit(1)

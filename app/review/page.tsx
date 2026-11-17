@@ -165,7 +165,7 @@ function PageTitle({ children }: { children?: React.ReactNode }) {
 }
 
 /**
- * この画面の主ボタン（§6-1・1画面に1つ）: 過去の実取引を入れる。56px・bg-brand・色付きの影は付けない（R1 の影はトップの主ボタンだけ）。
+ * この画面の主ボタン（§6-1・1画面に1つ）: 過去の実取引を入れる。56px のピル（rounded-full・S-D5 2026-11-17）・bg-brand・色付きの影は付けない（R1 の影はトップの主ボタンだけ）。
  * 理由の1文は事実だけ（「おすすめ」「べき」を書かない）。記録の件数で出し分けない（DECISIONS 2026-10-05: オーナーが「常に」を選択）。
  */
 function BackfillLead() {
@@ -176,7 +176,7 @@ function BackfillLead() {
       </p>
       <Link
         href="/review/backfill"
-        className="inline-flex h-14 w-full sm:w-auto items-center justify-center rounded-card bg-brand px-8 text-body font-semibold text-on-brand transition-colors hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
+        className="inline-flex h-14 w-full sm:w-auto items-center justify-center rounded-full bg-brand px-8 text-body font-semibold text-on-brand transition-colors hover:bg-brand-strong active:translate-y-px focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
       >
         過去の取引を入れる
       </Link>
@@ -187,9 +187,9 @@ function BackfillLead() {
 /** 読み込み中は「完成時と同じ形の薄い枠」（§6-12）。画面全体をぐるぐるで覆わない。 */
 function SkeletonBand({ rows, label }: { rows: number; label: string }) {
   return (
-    <ul className="bg-card rounded-card motion-safe:animate-pulse" aria-busy="true" aria-label={label}>
+    <ul className="bg-card border border-border rounded-card motion-safe:animate-pulse" aria-busy="true" aria-label={label}>
       {Array.from({ length: rows }, (_, i) => (
-        <li key={i} className="mx-4 border-t border-border first:border-t-0 min-h-14 flex items-center justify-between gap-3 py-3">
+        <li key={i} className="mx-5 sm:mx-6 border-t border-border first:border-t-0 min-h-14 flex items-center justify-between gap-3 py-3">
           <div className="h-4 w-32 rounded-field bg-surface" />
           <div className="h-4 w-20 rounded-field bg-surface" />
         </li>
@@ -310,9 +310,9 @@ function JudgementNote({
             <span className="text-small text-muted tabular-nums">{j.shares.toLocaleString()}株</span>
             {/* 練習場の売買と «実際にやった取引の記録» を必ず見分けられるようにする */}
             {j.source === 'past' && (
-              <span className="rounded-full bg-surface px-2 text-caption text-ink">実際の取引の記録</span>
+              <span className="rounded-field border border-border px-2 text-caption text-ink">実際の取引の記録</span>
             )}
-            {flagged && <span className="rounded-full bg-surface px-2 text-caption text-ink">この回</span>}
+            {flagged && <span className="rounded-field border border-border px-2 text-caption text-ink">この回</span>}
           </div>
 
           {/* ② 買う前に、あなたが書いたこと（主役） */}
@@ -574,7 +574,7 @@ export default function ReviewPage() {
     return (
       <Ground>
         <PageTitle />
-        <div className="bg-card rounded-card px-4 py-5 space-y-3">
+        <div className="bg-card border border-border rounded-card p-5 sm:p-6 space-y-3">
           <p className="text-body text-ink">
             ここには、<strong className="font-semibold">あなたが</strong>買う前に書いた理由と、そのあとの株価が並びます。
           </p>
@@ -582,7 +582,7 @@ export default function ReviewPage() {
             記録はアカウントに保存されるので、ログインが必要です。{SHOW_AI_WATCH ? '「AIの判断を読む」「くらべる」' : '「くらべる」'}はログインなしで使えます。
           </p>
           <div className="flex flex-wrap items-center gap-4 pt-1">
-            <LoginLink className="inline-flex h-12 items-center justify-center rounded-card bg-brand px-5 text-body font-semibold text-on-brand transition-colors hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2">
+            <LoginLink className="inline-flex h-12 items-center justify-center rounded-full bg-brand px-5 text-body font-semibold text-on-brand transition-colors hover:bg-brand-strong active:translate-y-px focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2">
               ログインして記録を読み返す
             </LoginLink>
             {/* /watch は SHOW_AI_WATCH（lib/features.ts）で出し分ける。公開か全面非表示かの二択。ログイン状態で分けない */}
@@ -663,7 +663,7 @@ export default function ReviewPage() {
         {entryCount === 0 ? (
           // 空: 何が無いか＋ここに並ぶものの見取り図（文字だけ）＋次の一手（§6-12）。架空のカードで埋めない。
           // /trade へのボタンは副（枠線）: 主ボタンは上の「過去の取引を入れる」1つ（§6-1）。
-          <div className="bg-card rounded-card px-4 py-5 space-y-3">
+          <div className="bg-card border border-border rounded-card p-5 sm:p-6 space-y-3">
             <p className="text-body text-ink">ここに並ぶもの</p>
             <ol className="space-y-1 text-body text-ink-2 max-w-[42rem]">
               <li>① あなたが書いた理由（見立て・注目・降りる条件）</li>
@@ -673,7 +673,7 @@ export default function ReviewPage() {
             <div className="pt-1">
               <Link
                 href="/trade"
-                className="inline-flex h-12 items-center justify-center rounded-card border border-border-input bg-card px-5 text-body font-semibold text-ink transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
+                className="inline-flex h-12 items-center justify-center rounded-full border border-border-input bg-transparent px-5 text-body font-semibold text-ink transition-colors hover:border-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
               >
                 「書く」で最初の記録を書く
               </Link>
@@ -695,7 +695,7 @@ export default function ReviewPage() {
             </p>
 
             {/* C ノート型: 左に日付・縦の線・丸印。記録同士は余白で分ける */}
-            <ol className="bg-card rounded-card px-4 py-5">
+            <ol className="bg-card border border-border rounded-card p-5 sm:p-6">
               {shown.map((j, i) => {
                 const figure: Figure | 'loading' | 'none' =
                   i >= MAX_FIGURES ? 'none'
@@ -733,7 +733,7 @@ export default function ReviewPage() {
             <span className="text-caption text-muted tabular-nums">{formatClock(quotedAtLatest)} 時点</span>
           )}
         </div>
-        <dl className="bg-card rounded-card px-4 py-3 min-h-14 flex flex-wrap items-center gap-x-6 gap-y-1">
+        <dl className="bg-card border border-border rounded-card px-5 py-3 sm:px-6 min-h-14 flex flex-wrap items-center gap-x-6 gap-y-1">
           <div className="flex items-baseline gap-2">
             <dt className="text-small text-muted">総資産</dt>
             <dd className="text-body font-semibold text-ink tabular-nums">{totalsReady ? formatUSD(totalAssets) : '—'}</dd>
@@ -763,17 +763,17 @@ export default function ReviewPage() {
           <p className="text-small text-muted">いま持っている銘柄はありません。</p>
         ) : (
           // 表（§6-18）: 見出し行は small/--muted を --surface の上に、数字は右揃え、行の区切りは --border。
-          <div className="bg-card rounded-card overflow-hidden">
+          <div className="bg-card border border-border rounded-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-small">
                 <thead>
                   <tr className="bg-surface text-muted">
-                    <th className="text-left px-4 py-2 font-normal whitespace-nowrap">持っている銘柄</th>
+                    <th className="text-left pl-5 pr-4 py-2 sm:pl-6 font-normal whitespace-nowrap">持っている銘柄</th>
                     <th className="text-right px-4 py-2 font-normal whitespace-nowrap">株数</th>
                     <th className="text-right px-4 py-2 font-normal whitespace-nowrap">平均の買値</th>
                     <th className="text-right px-4 py-2 font-normal whitespace-nowrap">今の株価</th>
                     <th className="text-right px-4 py-2 font-normal whitespace-nowrap">時価</th>
-                    <th className="text-right px-4 py-2 font-normal whitespace-nowrap">増減</th>
+                    <th className="text-right pl-4 pr-5 py-2 sm:pr-6 font-normal whitespace-nowrap">増減</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -785,7 +785,7 @@ export default function ReviewPage() {
                     const pnlPct = has ? ((currentPrice - pos.avgCost) / pos.avgCost) * 100 : null
                     return (
                       <tr key={pos.symbol} className="border-t border-border">
-                        <td className="px-4 py-3 min-w-[10rem]">
+                        <td className="pl-5 pr-4 py-3 sm:pl-6 min-w-[10rem]">
                           <Link href={`/stocks/${pos.symbol}`} className="block text-body font-semibold text-brand hover:underline">
                             {pos.symbol}
                           </Link>
@@ -801,7 +801,7 @@ export default function ReviewPage() {
                           )}
                         </td>
                         <td className="px-4 py-3 text-right text-ink tabular-nums">{marketValue !== null ? formatUSD(marketValue) : '—'}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">
+                        <td className="pl-4 pr-5 py-3 sm:pr-6 text-right tabular-nums">
                           {pnl !== null && pnlPct !== null ? (
                             <span className={pnlClass(pnl)}>
                               {formatSignedUSD(pnl)}<br />
@@ -825,13 +825,13 @@ export default function ReviewPage() {
           /review/backfill への導線は上の主ボタンに移した（2026-10-05） */}
       <section className="space-y-3">
         <h2 className="text-h2 text-ink">記録をやり直す</h2>
-        <div className="bg-card rounded-card px-4 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="bg-card border border-border rounded-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
           <p className="text-small text-ink-2 max-w-[42rem]">
             書いた理由も、売買の記録も、すべて消して最初からにします。元に戻せません。
           </p>
           <button
             onClick={handleReset}
-            className="shrink-0 whitespace-nowrap h-11 rounded-card border border-border-input bg-card px-4 text-small font-semibold text-danger transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
+            className="shrink-0 whitespace-nowrap h-11 rounded-full border border-border-input bg-transparent px-4 text-small font-semibold text-danger transition-colors hover:border-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
           >
             記録をすべて消す
           </button>

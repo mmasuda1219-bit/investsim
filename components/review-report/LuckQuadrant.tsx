@@ -19,7 +19,8 @@ import { DivergingBars } from './charts/DivergingBars'
 
 /**
  * 02② 運と実力の切り分け（4マス）。
- * マスは色を持たない: 上の段（点が基準以上）は --card、下の段（基準未満）は --surface の地の差＋ラベルの文で分ける。
+ * マスは色を持たない: 4マスとも同じ面（--card＋--border の線 1px・角丸 20px）で、段の違いはラベルの文だけで分ける
+ * （S-D5 2026-11-17。下の段の --surface をやめた＝ホームの4マス components/entry/home.module.css の .quadCell とそろえる）。
  * 「雑な判断・勝った」（QUADRANT_EMPHASIS）だけ濃い縁取り（--ink・2px）。色・影は付けない。
  * マスの中の点（1件＝小さな丸）は最初から最終位置に静止（動かさない）。
  * 4マスの直下に QUADRANT_NAME_NOTE（呼び名の断り・2026-11-08 legal）→ SCOPE_NOTE の順で常に組にする。
@@ -29,10 +30,9 @@ import { DivergingBars } from './charts/DivergingBars'
  */
 function Cell({ k, count, placed }: { k: QuadrantKey; count: number; placed: number }) {
   const emphasis = k === QUADRANT_EMPHASIS
-  const ground = k === 'goodLoss' || k === 'goodWin' ? 'bg-card' : 'bg-surface'
   const edge = emphasis ? 'border-2 border-ink' : 'border border-border'
   return (
-    <div className={`rounded-card ${ground} ${edge} p-3 space-y-2 min-w-0`} data-report-quadrant={k}>
+    <div className={`rounded-card bg-card ${edge} p-3 space-y-2 min-w-0`} data-report-quadrant={k}>
       <p className="text-small font-semibold text-ink">{QUADRANT_LABEL[k]}</p>
       <p className="text-caption text-ink-2">{QUADRANT_SUB[k]}</p>
       <p className="text-small text-ink tabular-nums">{ofText(placed, count)}</p>

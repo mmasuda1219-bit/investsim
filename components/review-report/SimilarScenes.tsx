@@ -76,7 +76,7 @@ export function SimilarScenes({ scenes, fetchedAt, idSuffix }: { scenes: Similar
         {/* 3つの数: 同じ大きさ・同じ色・固定の順。札も数も全部同じ class */}
         <dl className="grid grid-cols-3 gap-2 max-w-[24rem]" data-similar-counts="">
           {SIMILAR_COUNT_ORDER.map(k => (
-            <div key={k} className="rounded-card border border-border bg-surface px-3 py-2 min-w-0" data-similar-count={k}>
+            <div key={k} className="rounded-card border border-border px-3 py-2 min-w-0" data-similar-count={k}>
               <dt className="text-small text-ink">{SIMILAR_COUNT_LABEL[k]}</dt>
               <dd className="text-body text-ink tabular-nums">{similarCountText(scenes[k])}</dd>
             </div>

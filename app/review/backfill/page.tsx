@@ -30,6 +30,41 @@ import {
  *  - ここでも「おすすめ」「買い時」の類は出さない。
  */
 
+/* ── 見た目（S-D5・2026-11-17。正は docs/design/home-2026-11-14/SPEC.md §2-E「共通」「S-D5 /review」）──
+   /trade（app/trade/page.tsx の FACE・FIELD・SELECTED・REASON_SKIN）と同じ形。黒の地では面と地の差が 1.10 しかないので、
+   面は必ず縁の線と対にし、入力欄の輪郭は 3:1 以上の --border-input にする。
+   文字列は Tailwind が拾えるよう、組み立てずにそのまま書く。値は scripts/check-theme.ts の「/review の見た目」が固定している。 */
+
+/** 面（カード）。角丸は 20px（rounded-card） */
+const FACE = 'p-5 sm:p-6 rounded-card bg-card border border-border'
+
+/** 入力欄の共通部分（字の大きさは欄ごとに足す＝S-D5 で変えていない）。輪郭の色は FIELD_OK・FIELD_ERROR のどちらかを足す */
+const FIELD = 'w-full px-3 py-2 rounded-field bg-background border text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
+const FIELD_OK = 'border-border-input hover:border-ink focus:border-ink'
+/** 赤は入力の誤り専用（DESIGN.md §5-1） */
+const FIELD_ERROR = 'border-danger'
+
+/** 選択中（「まだ持っている／もう売った」）。白く塗らない＝白い塗りは送るボタン1つだけ */
+const SELECTED = 'border border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand'
+/** 選んでいない方（/trade の銘柄チップと同じ形） */
+const IDLE = 'border border-border-input text-ink-2 hover:text-ink hover:border-ink'
+
+const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
+
+/**
+ * 理由の入力欄（textarea）を、外側の包みから上の入力欄と同じ形にする（app/trade/page.tsx の REASON_SKIN と同じ中身）。
+ * components/ReasonFields.tsx は凍結中（scripts/check-lab-9983.ts (f) が HEAD と無変更であることを見ている）なので部品は直さない。
+ * 凍結が解けたら、この定数と包みの div を消して ReasonFields 側へ移す（DECISIONS.md 2026-11-16 の S-D3 の行）。
+ *  - 部品は focus:outline-none を持つので、枠を出すには outline-solid まで上書きする
+ *  - 誤り（aria-invalid）は hover・focus のときも赤のままにする
+ */
+const REASON_SKIN = [
+  '[&_textarea]:rounded-field [&_textarea]:bg-background [&_textarea]:border-border-input',
+  '[&_textarea]:hover:border-ink [&_textarea]:focus:border-ink',
+  '[&_textarea]:focus-visible:outline-2 [&_textarea]:focus-visible:outline-solid [&_textarea]:focus-visible:outline-focus [&_textarea]:focus-visible:outline-offset-2',
+  '[&_textarea[aria-invalid=true]]:border-danger [&_textarea[aria-invalid=true]]:hover:border-danger [&_textarea[aria-invalid=true]]:focus:border-danger',
+].join(' ')
+
 const todayISO = () => new Date().toISOString().slice(0, 10)
 
 const usd = (n: number) =>
@@ -165,9 +200,9 @@ export default function BackfillPage() {
           <p className="text-caption text-muted">振り返り</p>
           <h1 className="text-h1 text-ink mt-1">過去の取引を記録する</h1>
         </div>
-        <div className="bg-panel border border-border rounded-xl p-8 text-center space-y-4">
+        <div className="rounded-card bg-card border border-border p-8 text-center space-y-4">
           <p className="text-base text-ink-2 leading-relaxed">記録はアカウントに保存されるので、ログインが必要です。</p>
-          <LoginLink className="inline-block px-4 py-2 bg-accent text-on-accent text-sm font-medium rounded-lg transition-colors" />
+          <LoginLink className={`inline-flex h-12 items-center justify-center rounded-full bg-brand px-5 text-sm font-medium text-on-brand transition-colors hover:bg-brand-strong active:translate-y-px ${FOCUS_RING}`} />
         </div>
       </div>
     )
@@ -191,7 +226,7 @@ export default function BackfillPage() {
       </header>
 
       {/* ── 取引の中身 ─────────────────────────────────────────── */}
-      <section className="p-4 rounded-xl bg-card border border-border space-y-4">
+      <section className={`${FACE} space-y-4`}>
         <h2 className="text-h2 text-ink">何を、いくらで</h2>
 
         <div className="grid grid-cols-2 gap-3">
@@ -202,7 +237,7 @@ export default function BackfillPage() {
               value={symbol}
               onChange={e => setSymbol(e.target.value)}
               placeholder="AAPL"
-              className="w-full px-3 py-2 rounded-lg bg-panel border border-border text-base text-ink placeholder:text-muted focus:border-brand focus:outline-none"
+              className={`${FIELD} ${FIELD_OK} text-base`}
             />
           </div>
           <div className="space-y-1.5">
@@ -214,7 +249,7 @@ export default function BackfillPage() {
               step="any"
               value={shares}
               onChange={e => setShares(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-panel border border-border text-sm text-ink tabular-nums focus:border-brand focus:outline-none"
+              className={`${FIELD} ${FIELD_OK} text-sm tabular-nums`}
             />
           </div>
           <div className="space-y-1.5">
@@ -225,7 +260,7 @@ export default function BackfillPage() {
               max={todayISO()}
               value={buyDay}
               onChange={e => setBuyDay(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-panel border border-border text-sm text-ink tabular-nums focus:border-brand focus:outline-none"
+              className={`${FIELD} ${FIELD_OK} text-sm tabular-nums`}
             />
           </div>
           <div className="space-y-1.5">
@@ -238,28 +273,30 @@ export default function BackfillPage() {
               value={buyPrice}
               onChange={e => setBuyPrice(e.target.value)}
               placeholder="180.50"
-              className="w-full px-3 py-2 rounded-lg bg-panel border border-border text-base text-ink tabular-nums placeholder:text-muted focus:border-brand focus:outline-none"
+              className={`${FIELD} ${FIELD_OK} text-base tabular-nums`}
             />
           </div>
         </div>
       </section>
 
       {/* ── 買ったときの理由 ───────────────────────────────────── */}
-      <section className="p-4 rounded-xl bg-card border border-border space-y-4">
+      <section className={`${FACE} space-y-4`}>
         <h2 className="text-h2 text-ink">買ったときのこと</h2>
-        <ReasonFields
-          fields={entryFields}
-          parts={entryParts}
-          onChange={(k, v) => setEntryParts(p => ({ ...p, [k]: v }))}
-          errors={entryErrors.byKey}
-          touched={entryTouched}
-          onBlur={k => setEntryTouched(t => ({ ...t, [k]: true }))}
-          idPrefix="bf-entry"
-        />
+        <div className={REASON_SKIN}>
+          <ReasonFields
+            fields={entryFields}
+            parts={entryParts}
+            onChange={(k, v) => setEntryParts(p => ({ ...p, [k]: v }))}
+            errors={entryErrors.byKey}
+            touched={entryTouched}
+            onBlur={k => setEntryTouched(t => ({ ...t, [k]: true }))}
+            idPrefix="bf-entry"
+          />
+        </div>
       </section>
 
       {/* ── 売ったか ───────────────────────────────────────────── */}
-      <section className="p-4 rounded-xl bg-card border border-border space-y-4">
+      <section className={`${FACE} space-y-4`}>
         <h2 className="text-h2 text-ink">その後</h2>
 
         <div className="flex gap-2">
@@ -269,8 +306,8 @@ export default function BackfillPage() {
               type="button"
               aria-pressed={sold === v}
               onClick={() => { setSold(v); setResult(null) }}
-              className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-colors ${
-                sold === v ? 'bg-accent text-on-accent' : 'bg-panel text-muted hover:text-ink'
+              className={`flex-1 min-h-11 px-3 py-2 rounded-field text-sm font-semibold transition-colors ${FOCUS_RING} ${
+                sold === v ? SELECTED : IDLE
               }`}
             >
               {v ? 'もう売った' : 'まだ持っている'}
@@ -297,10 +334,12 @@ export default function BackfillPage() {
                   min={buyDay || undefined}
                   value={sellDay}
                   onChange={e => setSellDay(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-panel border border-border text-base text-ink tabular-nums focus:border-brand focus:outline-none"
+                  aria-invalid={!dateOrder || undefined}
+                  aria-describedby={!dateOrder ? 'bf-sellday-err' : undefined}
+                  className={`${FIELD} ${dateOrder ? FIELD_OK : FIELD_ERROR} text-base tabular-nums`}
                 />
                 {!dateOrder && (
-                  <p className="text-sm text-danger">売った日は買った日より後にしてください</p>
+                  <p id="bf-sellday-err" className="text-sm text-danger">売った日は買った日より後にしてください</p>
                 )}
               </div>
               <div className="space-y-1.5">
@@ -313,22 +352,24 @@ export default function BackfillPage() {
                   value={sellPrice}
                   onChange={e => setSellPrice(e.target.value)}
                   placeholder="162.00"
-                  className="w-full px-3 py-2 rounded-lg bg-panel border border-border text-base text-ink tabular-nums placeholder:text-muted focus:border-brand focus:outline-none"
+                  className={`${FIELD} ${FIELD_OK} text-base tabular-nums`}
                 />
               </div>
             </div>
 
             <div className="pt-1">
               <h3 className="text-h3 text-ink mb-3">売ったときのこと</h3>
-              <ReasonFields
-                fields={exitFields}
-                parts={exitParts}
-                onChange={(k, v) => setExitParts(p => ({ ...p, [k]: v }))}
-                errors={exitErrors.byKey}
-                touched={exitTouched}
-                onBlur={k => setExitTouched(t => ({ ...t, [k]: true }))}
-                idPrefix="bf-exit"
-              />
+              <div className={REASON_SKIN}>
+                <ReasonFields
+                  fields={exitFields}
+                  parts={exitParts}
+                  onChange={(k, v) => setExitParts(p => ({ ...p, [k]: v }))}
+                  errors={exitErrors.byKey}
+                  touched={exitTouched}
+                  onBlur={k => setExitTouched(t => ({ ...t, [k]: true }))}
+                  idPrefix="bf-exit"
+                />
+              </div>
             </div>
           </>
         )}
@@ -339,7 +380,7 @@ export default function BackfillPage() {
           type="button"
           disabled={!canSubmit}
           onClick={submit}
-          className="w-full py-2.5 rounded-lg bg-accent disabled:bg-surface disabled:text-muted text-on-accent text-sm font-semibold transition-colors"
+          className={`w-full h-12 rounded-full text-sm font-semibold transition-colors bg-brand text-on-brand enabled:hover:bg-brand-strong enabled:active:translate-y-px disabled:border disabled:border-border disabled:bg-surface disabled:text-muted disabled:cursor-not-allowed ${FOCUS_RING}`}
         >
           {submitting ? '記録しています…' : 'この取引を記録する'}
         </button>
@@ -358,7 +399,7 @@ export default function BackfillPage() {
       </div>
 
       {/* ── 記録済み ───────────────────────────────────────────── */}
-      <section className="p-4 rounded-xl bg-card border border-border space-y-3">
+      <section className={`${FACE} space-y-3`}>
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <h2 className="text-h2 text-ink">記録した過去の取引（<span className="tabular-nums">{recorded.length}</span>件）</h2>
           <Link href="/review" className="text-sm text-brand hover:text-brand-strong">振り返り →</Link>
@@ -369,8 +410,8 @@ export default function BackfillPage() {
         ) : (
           <ul className="space-y-1.5">
             {recorded.map(t => (
-              <li key={t.id} className="flex items-center gap-3 text-sm bg-panel border border-border rounded-lg px-3 py-2">
-                <span className="font-mono font-semibold text-ink">{t.symbol}</span>
+              <li key={t.id} className="flex items-center gap-3 text-sm border border-border rounded-field px-3 py-2">
+                <span className="font-semibold text-ink tabular-nums">{t.symbol}</span>
                 {/* 買い/売りは色を変えない（DESIGN.md §5-1「やらないこと: 買い/売りを緑/赤で塗る」）。文字で区別する */}
                 <span className="text-ink">
                   {t.action === 'buy' ? '買' : '売'}

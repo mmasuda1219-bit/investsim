@@ -406,7 +406,8 @@ console.log('■ 9. 画面の構成（app/review/page.tsx）')
     const btn = /<Link\s+href="\/review\/backfill"\s+className="([^"]*)"\s*>\s*過去の取引を入れる\s*<\/Link>/.exec(lead)
     check('主ボタン「過去の取引を入れる」の行き先は /review/backfill', btn !== null)
     const cls = btn?.[1] ?? ''
-    check('主ボタンは 56px（h-14）・bg-brand・text-on-brand・rounded-card', cls.includes('h-14') && cls.includes('bg-brand') && cls.includes('text-on-brand') && cls.includes('rounded-card'), cls)
+    // S-D5（2026-11-17）: 主ボタンの形は角丸 20px（rounded-card）からピル（rounded-full）へ。SPEC §2-E「S-D5 /review」
+    check('主ボタンは 56px（h-14）・bg-brand・text-on-brand・ピル（rounded-full。rounded-card でない）', cls.split(' ').includes('h-14') && cls.split(' ').includes('bg-brand') && cls.split(' ').includes('text-on-brand') && cls.split(' ').includes('rounded-full') && !cls.includes('rounded-card'), cls)
     check('主ボタンに色付きの影が無い（R1: 影はトップの主ボタンだけ）・focus は outline', !/shadow/.test(cls) && cls.includes('focus-visible:outline-2'))
     check('理由の1文は事実だけ: 「今日から読み返せます」＋「結果が出るまで数週間かかります」・「おすすめ」「べき」を書かない',
       lead.includes('実際にやった売買を入れると、今日から読み返せます。') && lead.includes('練習場の記録は、結果が出るまで数週間かかります。') && !/おすすめ|べき/.test(lead))
@@ -440,11 +441,11 @@ console.log('■ 9. 画面の構成（app/review/page.tsx）')
   check('旧文言が無い（見るべきは儲けた額／その後の値動き／保有中（結果はまだ出ていません）／理由が残っていません／決めていなかった／資産（仮想資金）／リセット）',
     !/見るべきは儲けた額|その後の値動き|保有中（結果はまだ出ていません）|理由が残っていません|決めていなかった|資産（仮想資金）|リセット/.test(page))
   check('確認文「記録をすべて消しますか？書いた理由も、前に売買したことの記録も、元に戻せません。」', page.includes("confirm('記録をすべて消しますか？書いた理由も、前に売買したことの記録も、元に戻せません。')"))
-  // 2026-10-05: 主ボタンは「過去の取引を入れる」1つ。空の状態の /trade は副ボタン（枠線・bg-card）に下げた（1画面に主ボタン1つ・§6-1）
+  // 2026-10-05: 主ボタンは「過去の取引を入れる」1つ。空の状態の /trade は副ボタン（枠線）に下げた（1画面に主ボタン1つ・§6-1）。S-D5（2026-11-17）で副ボタンの面は bg-card から bg-transparent（ピル・ホバーで線が --ink）へ
   check('主ボタン（bg-brand）は 未ログイン画面のログイン＋「過去の取引を入れる」の2回だけ（同時には出ない）', count(page, 'bg-brand ') === 2, String(count(page, 'bg-brand ')))
   // 2026-10-09: /watch のリンクは lib/features.ts の SHOW_AI_WATCH で出し分ける（公開か全面非表示かの二択。規則は scripts/check-watch-reachable.ts）
-  check('空の状態: /trade は副ボタン（border-border-input bg-card・bg-brand でない）・文字リンク /watch は {SHOW_AI_WATCH && ( の内側・架空のカードを描かない（見取り図は文字）',
-    /href="\/trade"\s+className="[^"]*border border-border-input bg-card[^"]*"/.test(page) && !/href="\/trade"\s+className="[^"]*bg-brand/.test(page) && page.includes('href="/watch"') && page.includes('{SHOW_AI_WATCH && (') && page.includes('ここに並ぶもの') && page.includes('① あなたが書いた理由'))
+  check('空の状態: /trade は副ボタン（rounded-full border border-border-input bg-transparent・bg-brand でも bg-card でもない）・文字リンク /watch は {SHOW_AI_WATCH && ( の内側・架空のカードを描かない（見取り図は文字）',
+    /href="\/trade"\s+className="[^"]*rounded-full border border-border-input bg-transparent[^"]*"/.test(page) && !/href="\/trade"\s+className="[^"]*bg-(?:brand|card)/.test(page) && page.includes('href="/watch"') && page.includes('{SHOW_AI_WATCH && (') && page.includes('ここに並ぶもの') && page.includes('① あなたが書いた理由'))
   check('1件のとき: 【見立て】の再掲＋「それに気づけたことが、この記録のいちばんの中身です。」＋「ごろ、この記録を実際の株価と並べて読み返せます。」', page.includes("sectionOf(first.entryReason, '見立て')") && page.includes('それに気づけたことが、この記録のいちばんの中身です。') && page.includes('ごろ、この記録を実際の株価と並べて読み返せます。'))
   check('読み込み中の骨組み（aria-busy・animate-pulse）は残す（check-theme の許可リスト）', page.includes('aria-busy="true"') && page.includes('motion-safe:animate-pulse'))
   const bf = stripComments(read('app/review/backfill/page.tsx'))
