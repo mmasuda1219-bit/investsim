@@ -59,6 +59,43 @@ export default function TradePage() {
 
 const EMPTY: { buy: ReasonParts; sell: ReasonParts } = { buy: {}, sell: {} }
 
+/* ── 見た目（S-D3・2026-11-17。正は docs/design/home-2026-11-14/SPEC.md §2-E「共通」「S-D3 /trade」）──
+   黒の地では面と地の差が 1.10 しかないので、面は必ず縁の線と対にし、入力欄の輪郭は 3:1 以上の --border-input にする。
+   文字列は Tailwind が拾えるよう、組み立てずにそのまま書く。値は scripts/check-theme.ts の「/trade」が固定している。 */
+
+/** 面（カード）。角丸は 20px（rounded-card） */
+const FACE = 'p-5 sm:p-6 rounded-card bg-card border border-border'
+
+/** 入力欄の共通部分。輪郭の色（ふだん／誤り）は FIELD_OK・FIELD_ERROR のどちらかを足す */
+const FIELD = 'px-3 py-2 rounded-field bg-background border text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
+const FIELD_OK = 'border-border-input hover:border-ink focus:border-ink'
+/** 赤は入力の誤り専用（DESIGN.md §5-1） */
+const FIELD_ERROR = 'border-danger'
+
+/** 副ボタン（ピル・輪郭だけ）。LoginLink と、選んでいない方の ▲買う／▼売る */
+const SECONDARY = 'rounded-full border border-border-input bg-transparent text-ink hover:border-ink hover:bg-surface'
+
+/** 選択中（銘柄チップと ▲買う／▼売る で共通）。白く塗らない＝白い塗りは主ボタン1つだけ */
+const SELECTED = 'border border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand'
+
+const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
+
+/**
+ * 理由の入力欄（textarea）を、外側の包みから上の入力欄と同じ形にする。
+ *
+ * 本来は components/ReasonFields.tsx の中の className を直すのが素直だが、その部品はいま凍結中
+ * （scripts/check-lab-9983.ts (f) が HEAD と無変更であることを見ている。/study・TradeModal・/review/backfill と共有）。
+ * 凍結が解けたら、この定数と包みの div を消して ReasonFields 側へ移す。
+ *  - 部品は focus:outline-none を持つので、枠を出すには outline-solid まで上書きする
+ *  - 誤り（aria-invalid）は hover・focus のときも赤のままにする（同じ強さの規則どうしで順序に頼らない）
+ */
+const REASON_SKIN = [
+  '[&_textarea]:rounded-field [&_textarea]:bg-background [&_textarea]:border-border-input',
+  '[&_textarea]:hover:border-ink [&_textarea]:focus:border-ink',
+  '[&_textarea]:focus-visible:outline-2 [&_textarea]:focus-visible:outline-solid [&_textarea]:focus-visible:outline-focus [&_textarea]:focus-visible:outline-offset-2',
+  '[&_textarea[aria-invalid=true]]:border-danger [&_textarea[aria-invalid=true]]:hover:border-danger [&_textarea[aria-invalid=true]]:focus:border-danger',
+].join(' ')
+
 function TradePageBody() {
   // 「AIの判断」（/watch）「くらべる」（/learn）から ?symbol=XXX で銘柄を引き継げる（画面を繋ぐ受け口）
   const params = useSearchParams()
@@ -145,6 +182,8 @@ function TradePageBody() {
 
   const held = portfolio?.positions.find(p => p.symbol === symbol)?.shares ?? 0
   const enoughShares = action === 'buy' || held >= sharesNum
+  /** 売ろうとした株数が保有を超えている（入力の誤り＝株数欄の輪郭と直下の文を --danger にする） */
+  const sharesShort = action === 'sell' && validShares && !enoughShares
 
   // 未ログイン（signedIn === false）でもボタンは押せるままにする。押した結果として
   // ログインを促すほうが、最初から押せない画面より «何をすれば使えるか» が伝わる。
@@ -200,23 +239,24 @@ function TradePageBody() {
       {/* 未ログインの案内。判定が済むまで（signedIn === null）は出さない。
           先に出すとログイン済みの人にも一瞬ちらつく。 */}
       {signedIn === false && (
-        <div className="rounded-lg bg-warning-tint px-4 py-3 text-sm text-warning-ink flex items-center justify-between gap-3 flex-wrap">
+        <div className="rounded-field bg-warning-tint px-4 py-3 text-sm text-warning-ink flex items-center justify-between gap-3 flex-wrap">
           <span>売買の記録を残すにはログインが必要です。読むだけならログインは要りません。</span>
-          <LoginLink className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg bg-brand text-on-brand hover:bg-brand-strong text-sm font-medium transition-colors" />
+          <LoginLink className={`shrink-0 whitespace-nowrap inline-flex min-h-11 items-center px-4 text-sm font-medium transition-colors ${SECONDARY} ${FOCUS_RING}`} />
         </div>
       )}
 
       {/* ── 銘柄を選ぶ ─────────────────────────────────────────── */}
-      <section className="p-4 rounded-xl bg-card border border-border space-y-3">
+      <section className={`${FACE} space-y-3`}>
         <h2 className="text-h2 text-ink">銘柄</h2>
         <div className="flex flex-wrap gap-1.5">
           {PRESET.map(s => (
             <button
               key={s}
               type="button"
+              aria-pressed={symbol === s}
               onClick={() => { setSymbol(s); setResult(null) }}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                symbol === s ? 'bg-brand text-on-brand hover:bg-brand-strong' : 'bg-panel text-ink-2 hover:text-ink'
+              className={`px-3 py-1.5 rounded-field text-sm font-medium transition-colors ${FOCUS_RING} ${
+                symbol === s ? SELECTED : 'border border-border-input text-ink-2 hover:text-ink hover:border-ink'
               }`}
             >
               {s}
@@ -239,17 +279,17 @@ function TradePageBody() {
             placeholder="銘柄名かティッカーで検索（例: Ford, BRK-B, 半導体銘柄のティッカー）"
             aria-label="銘柄を検索"
             autoComplete="off"
-            className="w-full min-w-0 px-3 py-2 rounded-lg bg-panel border border-border text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
+            className={`w-full min-w-0 ${FIELD} ${FIELD_OK}`}
           />
 
           {input.trim() && (
-            <ul className="absolute z-20 mt-1 w-full max-h-72 overflow-y-auto rounded-lg border border-border bg-panel shadow-xl">
+            <ul className="absolute z-20 mt-1 w-full max-h-72 overflow-y-auto rounded-field border border-border bg-card shadow-float">
               {matches.map(m => (
                 <li key={m.symbol}>
                   <button
                     type="button"
                     onClick={() => pick(m.symbol)}
-                    className="w-full flex items-baseline gap-2 px-3 py-2 text-left hover:bg-border transition-colors"
+                    className="w-full flex items-baseline gap-2 px-3 py-2 text-left bg-transparent hover:bg-surface transition-colors"
                   >
                     <span className="text-base font-semibold text-ink shrink-0">{m.symbol}</span>
                     <span className="text-sm text-ink-2 truncate">{m.name}</span>
@@ -273,7 +313,7 @@ function TradePageBody() {
       </section>
 
       {/* ── 現在値 ───────────────────────────────────────────── */}
-      <section className="p-4 rounded-xl bg-card border border-border">
+      <section className={FACE}>
         {loading && <p className="text-base text-muted">価格を取得中…</p>}
 
         {/* 「その銘柄を知らない」と「データ源が落ちている」は原因も対処も違うので分けて出す。
@@ -327,7 +367,7 @@ function TradePageBody() {
       </section>
 
       {/* ── 判断を記録する ─────────────────────────────────────── */}
-      <section className="p-4 rounded-xl bg-card border border-border space-y-4">
+      <section className={`${FACE} space-y-4`}>
         <h2 className="text-h2 text-ink">あなたの判断</h2>
 
         {/* 買いと売りで «問うこと» が違うので、先にどちらかを選ぶ。
@@ -341,10 +381,8 @@ function TradePageBody() {
               type="button"
               aria-pressed={action === a}
               onClick={() => { setAction(a); setResult(null) }}
-              className={`flex-1 h-12 rounded-card inline-flex items-center justify-center gap-2 text-base font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 ${
-                action === a
-                  ? 'bg-brand-tint text-brand border border-brand ring-1 ring-inset ring-brand'
-                  : 'bg-card text-ink border border-border-input hover:bg-surface'
+              className={`flex-1 h-12 rounded-full inline-flex items-center justify-center gap-2 text-base font-semibold transition-colors ${FOCUS_RING} ${
+                action === a ? SELECTED : SECONDARY
               }`}
             >
               <span>{a === 'buy' ? '▲ 買う' : '▼ 売る'}</span>
@@ -361,33 +399,37 @@ function TradePageBody() {
             min={1}
             value={shares}
             onChange={e => setShares(e.target.value)}
-            className="w-32 px-3 py-2 rounded-lg bg-panel border border-border text-base text-ink tabular-nums focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
+            aria-invalid={sharesShort || undefined}
+            aria-describedby={sharesShort ? 'shares-err' : undefined}
+            className={`w-32 tabular-nums ${FIELD} ${sharesShort ? FIELD_ERROR : FIELD_OK}`}
           />
           {quote && validShares && (
             <p className="text-sm text-muted tabular-nums">概算 {usd(sharesNum * quote.price)}</p>
           )}
-          {action === 'sell' && validShares && !enoughShares && (
-            <p className="text-sm text-danger tabular-nums">保有は{held}株です</p>
+          {sharesShort && (
+            <p id="shares-err" className="text-sm text-danger tabular-nums">保有は{held}株です</p>
           )}
         </div>
 
-        <ReasonFields
-          fields={fieldsFor(action)}
-          parts={current}
-          onChange={setPart}
-          errors={errors.byKey}
-          touched={touched[action]}
-          onBlur={markTouched}
-          idPrefix={`trade-${action}`}
-        />
+        <div className={REASON_SKIN}>
+          <ReasonFields
+            fields={fieldsFor(action)}
+            parts={current}
+            onChange={setPart}
+            errors={errors.byKey}
+            touched={touched[action]}
+            onBlur={markTouched}
+            idPrefix={`trade-${action}`}
+          />
+        </div>
 
-        {/* 記録の確定は主ボタン1つ（--brand の塗り）。買い/売りで色を変えない。
+        {/* 記録の確定は主ボタン1つ（--brand の塗り＝白いピル・高さ 56px）。買い/売りで色を変えない。
             押せないときは --surface の面＋--muted の文字にし、理由は下の文で示す。 */}
         <button
           type="button"
           disabled={!canTrade}
           onClick={submit}
-          className="w-full h-12 rounded-card text-body font-semibold transition-colors bg-brand text-on-brand enabled:hover:bg-brand-strong disabled:border disabled:border-border disabled:bg-surface disabled:text-muted disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
+          className={`w-full h-14 rounded-full text-body font-semibold transition-colors bg-brand text-on-brand enabled:hover:bg-brand-strong enabled:active:translate-y-px disabled:border disabled:border-border disabled:bg-surface disabled:text-muted disabled:cursor-not-allowed ${FOCUS_RING}`}
         >
           {action === 'buy' ? '買いを記録する' : '売りを記録する'}
         </button>
@@ -411,7 +453,7 @@ function TradePageBody() {
         {portfolio && (
           <p className="text-sm text-muted tabular-nums pt-2 border-t border-border">
             仮想の残高 {usd(portfolio.cash)}・保有 {portfolio.positions.length}銘柄
-            {/* リンクは DESIGN.md §5-1「青緑の使い道: 文字・線はリンク」 */}
+            {/* リンクは --brand の文字（下線は app/globals.css の @layer base が引く） */}
             <Link href="/review" className="text-brand hover:text-brand-strong ml-2">振り返る →</Link>
           </p>
         )}

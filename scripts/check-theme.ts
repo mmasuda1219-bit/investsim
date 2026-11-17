@@ -39,6 +39,10 @@
 //    系列5色（you / ai / master / baseline / earnings）は変えていない。StockChart のローソク足は
 //    上げ＝中空（面 --card・輪郭 --ink）／下げ＝--ink-2 の塗り
 //
+//  - /trade の見た目（S-D3・2026-11-17。SPEC §2-E）: 面は bg-card＋縁の線＋rounded-card＋p-5 sm:p-6／白い塗りは記録ボタン
+//    （h-14 rounded-full）の1つだけ／銘柄チップと ▲買う・▼売る の選択中は白塗りでなく --brand-tint＋--brand の輪郭で aria-pressed を持つ／
+//    入力欄は rounded-field・bg-background・輪郭 --border-input（誤りだけ --danger）／LoginLink は副ボタン／旧い形（rounded-xl・bg-panel…）が無い
+//
 // S-D1 で「残した／期待値を差し替えた／新しく足した」検査の一覧は、この検査の末尾の「情報:」行にも出す（reviewer 用）。
 
 import fs from 'fs'
@@ -428,6 +432,110 @@ function routeChecks() {
   check('backdrop-blur / backdrop-filter（すりガラス）が app/・components/ のどこにも無い（R11）', blur.length === 0, blur.join(', '))
 }
 
+function tradeChecks() {
+  // S-D3（2026-11-17。正は docs/design/home-2026-11-14/SPEC.md §2-E「共通」「S-D3 /trade」・§2-D 8 の持ち越し一覧）。
+  // 見た目の値だけを固定する。欄の数・文言・字の段階・法務の注記は check-trade-reason / check-headings / check-signals-undecidable が見る。
+  console.log('■ /trade の見た目（S-D3・app/trade/page.tsx）')
+  const t = stripTsComments(read('app/trade/page.tsx'))
+  const count = (s: string, sub: string) => s.split(sub).length - 1
+  /** const NAME = '…' の中身（1行の文字列リテラル） */
+  const constOf = (name: string) => new RegExp('const ' + name + " = '([^'\\n]*)'").exec(t)?.[1] ?? null
+  /** className={`…`} の中身を、目印の文字列の直後から1つ取る */
+  const templateAfter = (marker: RegExp) => new RegExp(marker.source + '\\s*className=\\{\\x60([^\\x60]*)\\x60\\}').exec(t)?.[1] ?? ''
+  /** クラス名として現れるか（bg-brand が bg-brand-tint に当たらないように）。「無いこと」を見る検査にだけ使うので、
+   *  状態付き（hover:bg-brand・disabled:bg-panel・sm:rounded-lg）も当てる＝直前の `:` を除外しない（2026-11-17 レビュー W2） */
+  const hasClass = (s: string, cls: string) => new RegExp('(?<![\\w-])' + cls.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])').test(s)
+
+  // 使うクラスの色名・角丸が @theme inline に実在する（無い名前を書くと Tailwind は黙って何も出さない）
+  const themeDecl = declarations(cssBlock(stripCssComments(read('app/globals.css')), '@theme inline') ?? '')
+  const NEEDED = ['--color-card', '--color-background', '--color-surface', '--color-border', '--color-border-input', '--color-ink', '--color-ink-2', '--color-muted',
+    '--color-brand', '--color-brand-strong', '--color-brand-tint', '--color-on-brand', '--color-focus', '--color-danger', '--color-warning-ink', '--color-warning-tint',
+    '--radius-field', '--radius-card', '--shadow-float']
+  const missing = NEEDED.filter(n => !themeDecl.has(n))
+  check('/trade が使う色・角丸・影の名前が @theme inline に実在する（bg-brand-tint・border-border-input・rounded-field ほか）', missing.length === 0, missing.join(', '))
+
+  // 面: 縁の線と対（--card と地の差は 1.10）。角丸 20px・余白 p-5 sm:p-6
+  check('面: FACE は p-5 sm:p-6 rounded-card bg-card border border-border', constOf('FACE') === 'p-5 sm:p-6 rounded-card bg-card border border-border', constOf('FACE') ?? '無い')
+  const sections = [...t.matchAll(/<section className=\{(FACE|\x60\$\{FACE\} [^\x60]*\x60)\}>/g)].map(m => m[1])
+  check('面: <section> は3つとも FACE（銘柄・現在値・あなたの判断）', count(t, '<section') === 3 && sections.length === 3, `section ${count(t, '<section')} 個・FACE ${sections.length} 個`)
+  const old = ['rounded-xl', 'rounded-lg', 'rounded-md', 'bg-panel', 'bg-accent', 'text-on-accent', 'shadow-xl', 'hover:bg-border'].filter(c => hasClass(t, c))
+  check('旧い形（rounded-xl / rounded-lg / bg-panel / bg-accent / shadow-xl / hover:bg-border）が残っていない', old.length === 0, old.join(', '))
+
+  // 白い塗り（bg-brand）は記録ボタン1つだけ。銘柄チップ・LoginLink・▲▼ は塗らない
+  const SELECTED = constOf('SELECTED') ?? ''
+  const SECONDARY = constOf('SECONDARY') ?? ''
+  const fills = (t.match(/(?<![\w-])bg-brand(?![\w-])/g) ?? []).length // hover:bg-brand なども数える（レビュー W2）
+  check('白い塗り（bg-brand text-on-brand）は記録ボタンの1か所だけ', count(t, 'bg-brand text-on-brand') === 1 && fills === 1, `bg-brand ${fills} か所`)
+  check('選択中: SELECTED は border border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand（白塗りでない）',
+    SELECTED === 'border border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand' && !hasClass(SELECTED, 'bg-brand') && !hasClass(SELECTED, 'text-on-brand'), SELECTED || '無い')
+  check('副ボタン: SECONDARY は rounded-full border border-border-input bg-transparent text-ink hover:border-ink hover:bg-surface',
+    SECONDARY === 'rounded-full border border-border-input bg-transparent text-ink hover:border-ink hover:bg-surface', SECONDARY || '無い')
+
+  // 銘柄チップ
+  const chip = t.slice(t.indexOf('{PRESET.map(s => ('), t.indexOf('<form'))
+  check('銘柄チップ: aria-pressed={symbol === s} を持つ', chip.includes('aria-pressed={symbol === s}'))
+  check('銘柄チップ: 角丸は rounded-field・選択中は SELECTED・それ以外は border border-border-input text-ink-2 hover:text-ink hover:border-ink',
+    chip.includes('px-3 py-1.5 rounded-field text-sm font-medium') && chip.includes("symbol === s ? SELECTED : 'border border-border-input text-ink-2 hover:text-ink hover:border-ink'") && !chip.includes('rounded-full'))
+  check('銘柄チップ: 白塗り（bg-brand / text-on-brand）を持たない・キーボードの枠（FOCUS_RING）を持つ', !hasClass(chip, 'bg-brand') && !hasClass(chip, 'text-on-brand') && chip.includes('${FOCUS_RING}'))
+
+  // ▲買う／▼売る
+  const side = t.slice(t.indexOf("{(['buy', 'sell'] as const).map(a => ("), t.indexOf('<label htmlFor="shares"'))
+  check('▲買う／▼売る: flex-1 h-12 rounded-full・aria-pressed={action === a}・選択中 SELECTED／それ以外 SECONDARY（緑・赤・白で塗らない）・文字「選択中」',
+    side.includes('flex-1 h-12 rounded-full ') && side.includes('aria-pressed={action === a}') && side.includes('action === a ? SELECTED : SECONDARY')
+    && !/success|danger/.test(side) && !hasClass(side, 'bg-brand') && side.includes('選択中</span>'))
+
+  // 記録ボタン（主ボタン・1画面に1つ）
+  const submitBtn = templateAfter(/disabled=\{!canTrade\}\s*onClick=\{submit\}/)
+  check('記録ボタン: w-full h-14 rounded-full・bg-brand text-on-brand・enabled:hover:bg-brand-strong・enabled:active:translate-y-px',
+    submitBtn.startsWith('w-full h-14 rounded-full ') && submitBtn.includes('bg-brand text-on-brand enabled:hover:bg-brand-strong enabled:active:translate-y-px') && !hasClass(submitBtn, 'h-12') && !hasClass(submitBtn, 'rounded-card'), submitBtn)
+  check('記録ボタン: 押せないときは disabled:bg-surface disabled:text-muted disabled:border disabled:border-border',
+    ['disabled:bg-surface', 'disabled:text-muted', 'disabled:border', 'disabled:border-border', 'disabled:cursor-not-allowed'].every(c => submitBtn.split(' ').includes(c)) && submitBtn.includes('${FOCUS_RING}'), submitBtn)
+
+  // 入力欄（輪郭は 3:1 以上の --border-input。--border は 1.55 で部品の輪郭に足りない＝SPEC §2-D 8）
+  const FIELD = constOf('FIELD') ?? ''
+  check('入力欄: FIELD は rounded-field bg-background border text-base text-ink placeholder:text-muted＋focus-visible の枠（輪郭に --border を使わない）',
+    FIELD.includes('rounded-field bg-background border text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2') && !hasClass(FIELD, 'border-border'), FIELD)
+  check('入力欄: ふだんの輪郭 FIELD_OK は border-border-input hover:border-ink focus:border-ink・誤りの輪郭 FIELD_ERROR は border-danger',
+    constOf('FIELD_OK') === 'border-border-input hover:border-ink focus:border-ink' && constOf('FIELD_ERROR') === 'border-danger')
+  check('入力欄: 検索欄は w-full min-w-0 ＋ FIELD ＋ FIELD_OK', t.includes('className={\x60w-full min-w-0 ${FIELD} ${FIELD_OK}\x60}'))
+  check('入力欄: 株数欄は FIELD・保有を超える売りのときだけ FIELD_ERROR（aria-invalid と直下の文 #shares-err を結ぶ）',
+    t.includes('className={\x60w-32 tabular-nums ${FIELD} ${sharesShort ? FIELD_ERROR : FIELD_OK}\x60}') && t.includes('aria-invalid={sharesShort || undefined}')
+    && t.includes("aria-describedby={sharesShort ? 'shares-err' : undefined}") && t.includes('<p id="shares-err" className="text-sm text-danger tabular-nums">'))
+  check('入力欄: <input> は検索欄と株数欄の2つだけ（S-D3 で欄を足していない）', count(t, '<input') === 2 && count(t, '<textarea') === 0 && count(t, '<select') === 0)
+  check('検索の候補: 面 bg-card＋縁の線 border-border・rounded-field・shadow-float、行は bg-transparent hover:bg-surface（StockSearch と同じ形）',
+    t.includes('overflow-y-auto rounded-field border border-border bg-card shadow-float') && t.includes('text-left bg-transparent hover:bg-surface'))
+
+  // 理由の入力欄（部品 components/ReasonFields.tsx は凍結中＝check-lab-9983 (f)。包みから同じ形にする）
+  const skin = t.slice(t.indexOf('const REASON_SKIN = ['), t.indexOf("].join(' ')"))
+  const skinClasses = [...skin.matchAll(/'([^']*)'/g)].flatMap(m => m[1].split(' ')).filter(Boolean)
+  const SKIN = ['[&_textarea]:rounded-field', '[&_textarea]:bg-background', '[&_textarea]:border-border-input', '[&_textarea]:hover:border-ink', '[&_textarea]:focus:border-ink',
+    '[&_textarea]:focus-visible:outline-2', '[&_textarea]:focus-visible:outline-solid', '[&_textarea]:focus-visible:outline-focus', '[&_textarea]:focus-visible:outline-offset-2',
+    '[&_textarea[aria-invalid=true]]:border-danger', '[&_textarea[aria-invalid=true]]:hover:border-danger', '[&_textarea[aria-invalid=true]]:focus:border-danger']
+  check('理由の入力欄: REASON_SKIN が textarea を入力欄と同じ形にする（rounded-field・bg-background・border-border-input・hover/focus は --ink・枠・誤りは border-danger）。過不足なし',
+    JSON.stringify([...skinClasses].sort()) === JSON.stringify([...SKIN].sort()), skinClasses.filter(c => !SKIN.includes(c)).concat(SKIN.filter(c => !skinClasses.includes(c))).join(', '))
+  check('理由の入力欄: <ReasonFields> は <div className={REASON_SKIN}> の直下に1つ', /<div className=\{REASON_SKIN\}>\s*<ReasonFields\b/.test(t) && count(t, '<ReasonFields') === 1)
+  const rf = stripTsComments(read('components/ReasonFields.tsx'))
+  // REASON_SKIN は「部品が <textarea> を描き、focus:outline-none を持つ」前提で書いてある（だから outline-solid まで上書きしている）。
+  // 部品が別の要素（input・div）に変わると、上書きは黙って効かなくなる（レビュー S2）
+  check('ReasonFields: 入力欄は <textarea> 1つで focus:outline-none を持つ（REASON_SKIN の [&_textarea]:… と outline-solid の上書きの前提）',
+    rf.split('<textarea').length - 1 === 1 && !rf.includes('<input') && /<textarea[\s\S]*?focus:outline-none[\s\S]*?\/>/.test(rf))
+  check('ReasonFields: 「（必須）」は text-brand・「（任意）」は text-muted・誤りの文は text-danger で aria-invalid と結ぶ',
+    rf.includes('<span className="text-brand">（必須）</span>') && rf.includes('<span className="text-muted">（任意）</span>') && rf.includes('aria-invalid={showErr || undefined}') && rf.includes('className="text-sm text-danger leading-relaxed"'))
+
+  // 未ログインの案内（注意の札）と LoginLink（副ボタン。白い塗りを主ボタンと2つにしない）
+  check('未ログインの案内: 注意の札は rounded-field bg-warning-tint … text-warning-ink', /<div className="rounded-field bg-warning-tint [^"]*text-warning-ink[^"]*">/.test(t))
+  const login = /<LoginLink className=\{\x60([^\x60]*)\x60\} \/>/.exec(t)?.[1] ?? ''
+  check('LoginLink: 副ボタンの形（SECONDARY）・押せる範囲 44px（min-h-11）・白い塗りを持たない',
+    login.includes('${SECONDARY}') && login.split(' ').includes('min-h-11') && !hasClass(login, 'bg-brand') && !hasClass(login, 'bg-accent'), login)
+
+  // 赤は入力の誤り専用（＋サーバーが記録を断ったときの文）。損益・方向・装飾に使わない
+  const rest = t.replace(skin, '')
+  // 接頭辞（text / border / bg / ring / outline / fill …）も状態付き（focus:border-danger）も限定せずに数える（レビュー W2）
+  const dangers = (rest.match(/(?<![\w])[a-z-]*-danger(?:-tint)?(?![\w-])/g) ?? []).length
+  check('赤（-danger）は REASON_SKIN の外に4か所だけ: FIELD_ERROR・一覧に無いティッカー・保有を超える売り・記録の失敗', dangers === 4, String(dangers))
+  check('半透明の重ね（opacity-・色/数字）と backdrop を /trade に持ち込んでいない（R11）', !/(?:bg|text|border|ring|outline|shadow|fill|stroke|decoration)-[^\s'"\x60]+\/\d|opacity-[\d\[]|backdrop-/.test(t))
+}
+
 function forbiddenColorChecks() {
   console.log('■ 使わない色（SPEC §2-G 5）')
   // 手本（Claude Design の Main.dc.html）の注記色 #6E6E73 は地の上 4.14 で文字 4.5 未達。--muted #8E8E93 を使う
@@ -541,6 +649,7 @@ cssChecks()
 contrastChecks()
 navChecks()
 routeChecks()
+tradeChecks()
 forbiddenColorChecks()
 logoChecks()
 chartChecks()
@@ -557,6 +666,7 @@ console.log('          StockSearch の面と札／FALLBACK の値／旧値の不
 console.log('  新しく足した: 純黒は --bg・--on-brand・--scrim だけ（§2-G 7）／文字トークンが #000000・#FFFFFF でない／リンク下線の規則（§2-G 6）／')
 console.log('          --muted が --surface・--brand-tint をカードに重ねた上で 4.5 以上（§2-G 8）／#6E6E73 の不在（§2-G 5）／backdrop-filter の不在（§2-G 12）／')
 console.log('          AuthMenu の文字ボタン／系列5色が面 #0F0F0F の上で 3:1／光の玉の芯の上の比（情報のみ・閾値は S-D2a）')
+console.log('  S-D3 で足した: 「/trade の見た目」の節（面・白い塗りは記録ボタン1つ・選択中の形と aria-pressed・入力欄の輪郭・LoginLink・旧い形の不在）。既存の検査は変えていない')
 console.log('')
 console.log(`PASS ${passed} 件 / FAIL ${failed} 件`)
 if (failed) process.exit(1)

@@ -65,6 +65,7 @@
 
 ### S-D3 `/trade`
 - `app/trade/page.tsx`・`components/ReasonFields.tsx`。検査: `check-trade-reason.ts`・`check-headings.ts`・`check-signals-undecidable.ts`
+- **実施（2026-11-17）で変えた点**: `ReasonFields.tsx` は check-lab-9983 (f) の凍結に入っていたので触らず、`page.tsx` の `REASON_SKIN` から上書き。検査は `check-theme.ts` に「/trade の見た目」の節を足した（DECISIONS.md 2026-11-16 の S-D3 の行）
 
 ### S-D4 `/learn`
 - `app/learn/page.tsx`・`components/analyze/*.tsx`（MetricStrip・ExecutionPlanCard の札→角丸6px）。検査: `check-features.ts`・`check-headings.ts`
