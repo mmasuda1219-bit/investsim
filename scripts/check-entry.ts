@@ -28,6 +28,13 @@
 //   - LEGAL §2-5 の語（判断の質／良い判断／雑な判断／勝った／負けた／添削／運と実力の切り分け）と「無料」「料金」「有料」「準備中」「まだ」が無い
 //   - lib/entry/home-text.ts が SEED-FIXTURE を import しない・数（営業日・回・件・点の線）を定数から組む
 //   - AI の実例の節に見出し・点・4マスの札が無く、how の外（独立区画）にある
+// ■ S-D2b（2026-11-17）で足した・直した（点を使う4つの節 memo → axes → process → review。PLAN §3 S-D2b・LEGAL §2・§4）
+//  足した: 節の並び（who の後・how の前）／配点が SCORE_WEIGHTS と一致（数字を画面に書かない）／記入例の点を scoreRecord で出している・満点でない・
+//          【降りる条件】は数字の無い文・/trade の必須を満たす・社名の横に「（架空）」・証券コードや株価や日付が無い／規則の1行は scoreRecord と SCORE_ITEM_RULE から／
+//          QUADRANT_NAME_NOTE → SCOPE_NOTE が4マスの直下（同じ図の中・「運」の1文より前）／4マスは本物の <table>・件数や丸や割合が無い・「運」だけ 2px --ink／
+//          「表示例」「架空」の明記（札・aria-label・figcaption）／見本データ（seed・/dev）を import していない／lib/review/report の定数に LEGAL §2-5 の語が無い（QUADRANT_SUB の「実力」だけ例外）
+//  直した（意味は変えない）: 「S-D2b の節はまだ無い」→ 節が4つある／QUADRANT_NAME_NOTE の import の照合を1行の一致 → 名前と出所の一致に／
+//          letter-spacing は見出しと大きな数字（.bigNum）だけ／--surface は棒の下地（.barTrack・aria-hidden・文字を載せない）だけ
 // PASS の合計は S2 出荷時（150件）を下回らない（2026-09-28 の不変条件）。
 //
 // 実ネットワーク不要。ファイルを読むだけ。選び方の純関数の検査は scripts/check-answer-examples.ts。
@@ -37,12 +44,16 @@ import path from 'path'
 import { DISCLAIMER_TEXT } from '../components/ui/Disclaimer'
 import { FORBIDDEN_IN_OUTPUT, forbiddenWordsIn } from '../lib/investors/rulebooks/forbidden'
 import { firstSentence, isFullyShowable, isShowable, isTextShowable, pickSamples, type SampleDecision } from '../lib/entry/samples'
-import { fieldsFor } from '../lib/trade/reason'
+import { composeFrom, fieldsFor, validateFrom } from '../lib/trade/reason'
 import { MIN_ELAPSED_BUSINESS_DAYS } from '../lib/entry/answer-examples'
 import { MIN_RECORDS } from '../lib/review/patterns'
 import { MIN_RECORDS_FOR_TENDENCY } from '../lib/review/report/aggregate'
-import { PROCESS_THRESHOLD } from '../lib/review/report/score'
-import { QUADRANT_NAME_NOTE } from '../lib/review/report/text'
+import { EXIT_RULE_TEXT_ONLY, PROCESS_THRESHOLD, SCORE_WEIGHTS, scoreRecord } from '../lib/review/report/score'
+import {
+  COMPLETENESS_LABEL, QUADRANT_AXIS_LABEL, QUADRANT_EMPHASIS, QUADRANT_NAME_NOTE, QUADRANT_SUB, SCOPE_NOTE, SCORE_ITEM_LABEL, SCORE_ITEM_RULE,
+  SCORE_PAST_NOTE, SCORE_SOURCE_NOTE, SCORE_TITLE, ofText,
+} from '../lib/review/report/text'
+import { COMPLETENESS_KEYS, QUADRANT_KEYS, SCORE_KEYS } from '../lib/review/report/types'
 import { LAB_9983, fyLabel } from '../lib/lab/9983'
 import { FIXED_COMPANY_NOTE } from '../lib/lab/fixed-note'
 import { formatSignedPercent } from '../lib/lab/money'
@@ -168,6 +179,10 @@ const STUDY = (() => {
 // 節の切り出し（page の JSX の目印で区切る）
 const hero = between(page, 'data-section="hero"', '</section>')
 const who = between(page, 'data-section="who"', '</section>')
+const memo = between(page, 'data-section="memo"', '</section>')
+const axes = between(page, 'data-section="axes"', '</section>')
+const processSec = between(page, 'data-section="process"', '</section>')
+const reviewSec = between(page, 'data-section="review"', '</section>')
 const how = between(page, 'data-section="how"', '</section>')
 const ai = between(page, 'data-section="ai-examples"', '<section aria-labelledby="not-heading"')
 const notSec = between(page, 'data-section="not"', '</section>')
@@ -185,6 +200,14 @@ const pageWithoutStudy = studyGate ? page.replace(studyGate[0], '') : page
 /** 画面に出る文言の置き場すべて（禁止語の走査対象。注釈は落としてある） */
 const screen = page + '\n' + layout + '\n' + homeText + '\n' + fragments + '\n' + card
 const heroGlowInner = divInner(page, '<div className={s.heroGlow}>')
+/**
+ * JSX の文字の部分だけ（タグとタグの間の文字から、閉じた {…} を落としたもの。.map( の中の文字も拾う）。
+ * 節に数字や和文を直書きしていないこと（＝定数から描いていること）を HAND_WRITTEN で見る
+ */
+function textNodes(src: string): string {
+  return [...src.replace(/=>/g, ' ').matchAll(/>([^<>]*)</g)].map(m => m[1].replace(/\{[^{}]*\}/g, ' ').trim()).filter(t => t.length > 0).join(' ')
+}
+const HAND_WRITTEN = /[0-9０-９ぁ-んァ-ヶ一-龠]/
 const startGlowInner = divInner(page, '<div className={s.startGlow}>')
 
 console.log('■ 免責（DISCLAIMER_TEXT）と手書き免責の撤去（§6-11・R7・R11・LEGAL 論点7）')
@@ -254,7 +277,7 @@ check('トップ: 「1」「2」「3」「01」の数字だけの文字列を画
 
 console.log('■ lib/entry/home-text.ts（文言の唯一の置き場。LEGAL §3 の文と一字違わず・数は定数から・見本データを import しない）')
 check("home-text.ts: 'use client' を付けない・SiteNav（labelOf／hintOf）を import しない（呼び名は page.tsx が路から引く）", !/use client/.test(homeText) && !homeText.includes('SiteNav') && !/labelOf|hintOf/.test(homeText))
-check('home-text.ts: 見本データ（scripts/fixtures/review-report-seed.ts・SEED_FIXTURE）を import しない（LEGAL §2-1）', !homeText.includes('review-report-seed') && !homeText.includes('SEED_FIXTURE') && !homeText.includes('/dev/review-report'))
+check('home-text.ts: 見本データ（SEED_FIXTURE の見本ファイル）を import しない（LEGAL §2-1）', !homeText.includes('review-report-seed') && !homeText.includes('SEED_FIXTURE') && !homeText.includes('/dev/review-report'))
 check('home-text.ts: 法務の定数（DISCLAIMER_TEXT・NOTE_AI・PICK_NOTE・1円の行・QUADRANT_NAME_NOTE）を写していない（元の定数を使う側が import）',
   !homeText.includes(DISCLAIMER_TEXT) && !homeText.includes(NOTE_AI) && !homeText.includes(PICK_NOTE) && !homeText.includes('1円も動きません') && !homeText.includes(QUADRANT_NAME_NOTE))
 check('home-text.ts: 数（営業日・回・件・点の線）は定数から組む（${MIN_ELAPSED_BUSINESS_DAYS}営業日・${MIN_RECORDS}回・${MIN_RECORDS_FOR_TENDENCY}件・${PROCESS_THRESHOLD}点）。直書きの数が無い',
@@ -308,7 +331,7 @@ check('faq: h2「よくある質問」・Q1（行35 ○）', T.FAQ_H2 === LEGAL.
 check('faq: Q2（行36 △・OUTCOME_DEFINITION と一致させた文）', T.FAQ_Q2.q === LEGAL.q2[0] && T.FAQ_Q2.a === LEGAL.q2[1], T.FAQ_Q2.a)
 check('faq: Q3（行37 △・論点5）。点は PROCESS_THRESHOLD から', T.FAQ_Q3.q === LEGAL.q3[0] && T.FAQ_Q3.a === LEGAL.q3[1] && PROCESS_THRESHOLD === 60, T.FAQ_Q3.a)
 check('faq: Q3 の答えの直後に QUADRANT_NAME_NOTE（lib/review/report/text.ts から import・一字も変えない・page に文字列で書かない）',
-  page.includes("import { QUADRANT_NAME_NOTE } from '@/lib/review/report/text'") && faq.includes('<dd className={s.faqA}>{FAQ_Q3.a}{QUADRANT_NAME_NOTE}</dd>') && !page.includes(QUADRANT_NAME_NOTE) && QUADRANT_NAME_NOTE.includes('呼び名'))
+  /import \{[^}]*\bQUADRANT_NAME_NOTE\b[^}]*\} from '@\/lib\/review\/report\/text'/.test(page) && faq.includes('<dd className={s.faqA}>{FAQ_Q3.a}{QUADRANT_NAME_NOTE}</dd>') && !page.includes(QUADRANT_NAME_NOTE) && QUADRANT_NAME_NOTE.includes('呼び名'))
 check('faq: Q4 の問いと答えの全文が LEGAL 行38 の引用と一字違わない', T.FAQ_Q4.q === LEGAL.q4[0] && T.FAQ_Q4_FULL === LEGAL.q4[1], T.FAQ_Q4_FULL)
 for (const q of T.FAQ_Q4.quotes) {
   check(`faq Q4: 「${q.slice(0, 18)}…」は app/privacy/page.tsx の部分文字列（一字も変えずに写す。/privacy を改めるときは同じコミットで）`, privacyRaw.includes(q))
@@ -325,7 +348,7 @@ check('h1 は {HERO_H1_LINES[0]}<br />{HERO_H1_LINES[1]} の2行・className は
 check('h1 は1つだけ（display は1画面に1つ）・ヒーローより下に h1 が無い', count(page, '<h1') === 1 && count(page.slice(page.indexOf('data-section="who"')), '<h1') === 0)
 check(`h1 の各行は9字以下（390px・36px で1行に収まる。SPEC §2-G 4）: ${T.HERO_H1_LINES.map(l => `${l}（${[...l].length}字）`).join(' / ')}`, T.HERO_H1_LINES.every(l => [...l].length <= 9))
 {
-  const h2s = [T.HOW_H2_LINES[0], T.HOW_H2_LINES[1], T.NOT_H2, T.FAQ_H2, T.START_H2]
+  const h2s = [...T.MEMO_H2_LINES, T.AXES_H2, ...T.PROCESS_H2_LINES, ...T.REVIEW_H2_LINES, T.HOW_H2_LINES[0], T.HOW_H2_LINES[1], T.NOT_H2, T.FAQ_H2, T.START_H2]
   check(`h2 の各行は12字以下（SPEC §2-G 4）: ${h2s.map(l => `${l}（${[...l].length}字）`).join(' / ')}`, h2s.every(l => [...l].length <= 12))
 }
 check('.heroGlow の中は <h1 だけ（光の玉の下端＝見出しの下端。支えの1文・1円の行・ボタンが玉の上に乗らない＝SPEC §2-G 3）',
@@ -394,6 +417,213 @@ check('who: 上 0・下 --sec-pad・max 1040px・≥1024 で3列（gap 16）・�
 check('カード: 透けない --card＋1px --border・角丸 20px（--r-card）・見出し 18/600 --ink・本文 15/1.75 --ink-2',
   /\.card \{[^}]*border: 1px solid var\(--border\);[^}]*border-radius: var\(--r-card\);[^}]*background: var\(--card\);/.test(homeCss) && homeCss.includes('--r-card: 20px;')
   && /\.cardTitle \{[^}]*font-size: 18px;[^}]*font-weight: 600;[^}]*color: var\(--ink\);/.test(homeCss) && /\.cardBody \{[^}]*font-size: 15px;[^}]*line-height: 1\.75;[^}]*color: var\(--ink-2\);/.test(homeCss))
+
+// ── S-D2b（2026-11-17）: 点を使う4つの節。数と語は lib/review/report の定数から・記入例の点は scoreRecord・例には「架空」「表示例」 ──
+// LEGAL §3 の文（○の使う文／△の修正文）。新しい言い回しを作らない
+const LEGAL_B = {
+  memoH2: ['答えは出さない。', '書いたことを、残す。'],
+  memoAria: '判断メモの記入例（架空）',
+  memoBadge: '架空の記入例',
+  memoCompany: 'ハヤマ製菓（架空）',
+  memoFiction: '記入例の会社は架空です。',
+  axesH2: '点が付く、5つのこと。',
+  axesNote: '数字は配点です。合計100点。',
+  processH2: ['結果と、', '書いた過程は別もの。'],
+  processAria: '判断プロセス点と結果の4マス',
+  luck: `「運」は、${PROCESS_THRESHOLD}点未満で、買った値より上で終えた記録に付けた呼び名です。`,
+  reviewH2: ['続けると、', '書けていない欄が見える。'],
+  reviewAria: '記録に書けている項目の表示例（数字は架空）',
+  reviewCaption: '24件書いた場合の表示例です。数字は架空です。',
+}
+const LEGAL_2_5 = ['判断の質', '良い判断', '雑な判断', '勝った', '負けた', '添削', '運と実力の切り分け']
+
+console.log('■ 点を使う節の共通（S-D2b。数と語は lib/review/report の定数・見本データを使わない・LEGAL §2）')
+check('page: 配点は SCORE_WEIGHTS（score.ts）・語は text.ts・並びは SCORE_KEYS（types.ts）から import（LEGAL §2-7）',
+  page.includes("import { SCORE_WEIGHTS } from '@/lib/review/report/score'") && page.includes("import { SCORE_KEYS } from '@/lib/review/report/types'")
+  && ['COMPLETENESS_LABEL', 'QUADRANT_AXIS_LABEL', 'QUADRANT_EMPHASIS', 'QUADRANT_NAME_NOTE', 'QUADRANT_SUB', 'SCOPE_NOTE', 'SCORE_ITEM_LABEL', 'SCORE_ITEM_RULE', 'SCORE_PAST_NOTE', 'SCORE_SOURCE_NOTE', 'SCORE_TITLE', 'ofText']
+    .every(n => new RegExp(`import \\{[^}]*\\b${n}\\b[^}]*\\} from '@\\/lib\\/review\\/report\\/text'`).test(page)))
+check('page・home-text.ts: lib/review/report の文を文字列で書き直していない（SCOPE_NOTE・SCORE_SOURCE_NOTE・SCORE_PAST_NOTE・配点の規則・4マスの軸の文が直書きで無い）',
+  [SCOPE_NOTE, SCORE_SOURCE_NOTE, SCORE_PAST_NOTE, QUADRANT_NAME_NOTE, QUADRANT_AXIS_LABEL.good, QUADRANT_AXIS_LABEL.rough, ...SCORE_KEYS.map(k => SCORE_ITEM_RULE[k])].every(t => !(page + homeText).includes(t)))
+check('page: QUADRANT_LABEL（「良い判断・負けた」などの旧ラベル）を import しない（決定3・LEGAL §2-5）', !/\bQUADRANT_LABEL\b/.test(page + homeText))
+{
+  // 画面に描く lib/review/report の定数そのものに LEGAL §2-5 の語が無い（「実力」は QUADRANT_SUB の描画時だけ例外）
+  const rendered = [SCOPE_NOTE, SCORE_SOURCE_NOTE, SCORE_PAST_NOTE, SCORE_TITLE, QUADRANT_NAME_NOTE, ...Object.values(QUADRANT_AXIS_LABEL), ...Object.values(QUADRANT_SUB),
+    ...SCORE_KEYS.flatMap(k => [SCORE_ITEM_LABEL[k], SCORE_ITEM_RULE[k]]), ...COMPLETENESS_KEYS.map(k => COMPLETENESS_LABEL[k])].join('\n')
+  const hits = LEGAL_2_5.filter(w => rendered.includes(w))
+  check('ホームに描く lib/review/report の定数に LEGAL §2-5 の語（判断の質／良い判断／雑な判断／勝った／負けた／添削／運と実力の切り分け）が無い', hits.length === 0, hits.join(' / '))
+  const withJitsuryoku = [SCOPE_NOTE, SCORE_SOURCE_NOTE, SCORE_PAST_NOTE, SCORE_TITLE, ...Object.values(QUADRANT_AXIS_LABEL), ...SCORE_KEYS.flatMap(k => [SCORE_ITEM_LABEL[k], SCORE_ITEM_RULE[k]])].filter(t => t.includes('実力'))
+  check('「実力」が出るのは QUADRANT_SUB の描画（4マスの呼び名）と、その断り QUADRANT_NAME_NOTE だけ', withJitsuryoku.length === 0 && Object.values(QUADRANT_SUB).includes('実力'))
+}
+{
+  // LEGAL §2-1: 見本データ（SEED-FIXTURE・/dev/review-report）を import・参照しない。ホームに関わるファイル全部を見る
+  const homeFiles = ['app/(night)/page.tsx', 'app/(night)/layout.tsx', 'lib/entry/home-text.ts', 'components/entry/home.module.css']
+  const hits = homeFiles.filter(f => /review-report-seed|SEED_FIXTURE|SEED-FIXTURE|scripts\/fixtures|\/dev\/review-report/.test(stripComments(read(f))))
+  check('ホーム（page・layout・home-text.ts・home.module.css）: 見本データ（SEED_FIXTURE の見本ファイル・/dev の見本の画面）を import・参照しない（LEGAL §2-1）', hits.length === 0, hits.join(', '))
+  check('表示例の数字は lib/entry/home-text.ts の別定数（REVIEW_EXAMPLE_TOTAL・REVIEW_EXAMPLE_BARS）で、page の4節には数字も和文も直書きしない（すべて定数から描く）',
+    homeText.includes('export const REVIEW_EXAMPLE_TOTAL = ') && homeText.includes('export const REVIEW_EXAMPLE_BARS') && [memo, axes, processSec, reviewSec].every(sec => !HAND_WRITTEN.test(textNodes(sec))), [memo, axes, processSec, reviewSec].map(textNodes).join(' ｜ '))
+}
+check('4節の文字部分に、式で包んだ直書き（{\'文字\'}・{"文字"}・{`文字`}・{数字}）が無い（定数から描く）',
+  [memo, axes, processSec, reviewSec].every(sec => [...sec.replace(/=>/g, ' ').matchAll(/>([^<>]*)</g)].every(m => !/\{\s*['"`\d]/.test(m[1]))))
+check('一覧の <ul>（axes の配点・review の棒）に role="list"（list-style: none でも一覧として読み上げる）', axes.includes('<ul role="list" className={`${s.card} ${s.axes} ${s.afterLead}`}>') && reviewSec.includes('<ul role="list" className={s.barList}>'))
+check('4節の aria-label は home-text.ts の定数から（文字列で直書きしない）・4節とも <figure> または一覧で、<details>・赤（--danger／text-danger）・AnswerCheckCard が無い',
+  memo.includes('<figure aria-label={MEMO_ARIA}') && processSec.includes('<figure aria-label={PROCESS_ARIA}') && reviewSec.includes('<figure aria-label={REVIEW_ARIA}')
+  && !/aria-label="/.test(memo + axes + processSec + reviewSec) && !/<details|text-danger|danger|AnswerCheckCard/.test(memo + axes + processSec + reviewSec))
+check('4節に結果に結びつく数を出さない（騰落率・月ごとの点・レーダー・材料別平均の部品や関数を使わない＝LEGAL §2-2）',
+  !/returnText|changePct|monthDeltaText|Radar|MATERIAL_RETURN|DivergingBars|LuckQuadrant|CompletenessBars|aggregateReport|quadrantLead/.test(memo + axes + processSec + reviewSec + homeText))
+check('4節に光の玉・入場の動きを置かない（.heroGlow／.startGlow／.rise が4節に無い。process の玉は置かない＝SPEC §2-B）', !/Glow|s\.rise/.test(memo + axes + processSec + reviewSec))
+check('home.module.css: 図の中の注記 .figNote は 15px・1.7・--ink-2（法務の注記の段階。opacity 無し）・大きな数字 .bigNum は 700・tabular-nums・−0.02em・--ink',
+  /\.figNote \{[^}]*font-size: 15px;[^}]*line-height: 1\.7;[^}]*color: var\(--ink-2\);/.test(homeCss) && !/\.figNote \{[^}]*opacity/.test(homeCss)
+  && /\.bigNum \{[^}]*font-weight: 700;[^}]*font-variant-numeric: tabular-nums;[^}]*letter-spacing: -0\.02em;[^}]*color: var\(--ink\);/.test(homeCss))
+check('home.module.css: いちばん書けていない項目だけ --warning-ink（.barWeak の文字）。ほかに --warning-ink を使わない', homeCssBlocks.filter(b => /var\(--warning-ink\)/.test(b.body)).map(b => b.selector.replace(/\s+/g, ' ')).join('|') === '.barWeak .barLabel, .barWeak .barValue')
+
+console.log('■ memo（判断メモの記入例・架空。LEGAL 行9〜13・45・論点6。点は scoreRecord の計算結果）')
+check('memo: h2「答えは出さない。／書いたことを、残す。」（行9 ○）・{MEMO_H2_LINES[0]}<br />{MEMO_H2_LINES[1]}', JSON.stringify([...T.MEMO_H2_LINES]) === JSON.stringify(LEGAL_B.memoH2) && memo.includes('<h2 id="memo-heading" className={s.h2}>{MEMO_H2_LINES[0]}<br />{MEMO_H2_LINES[1]}</h2>'))
+check('memo: 図の aria-label は「判断メモの記入例（架空）」（行45 △。「添削」を入れない・「架空」を入れる）', T.MEMO_ARIA === LEGAL_B.memoAria && T.MEMO_ARIA.includes('架空'))
+check('memo: 札「架空の記入例」が図の内側・上端（<dl> より前。LEGAL §2-6・§4）', T.MEMO_BADGE === LEGAL_B.memoBadge && memo.indexOf('<figure') < memo.indexOf('<p className={s.badge}>{MEMO_BADGE}</p>') && memo.indexOf('{MEMO_BADGE}') < memo.indexOf('<dl') && memo.indexOf('<dl') < memo.indexOf('</figure>'))
+{
+  const all = page + homeText
+  const names = count(all, 'ハヤマ製菓')
+  check(`memo: 社名は「ハヤマ製菓（架空）」。「ハヤマ製菓」のすべての出現（${names} 件）の直後に「（架空）」（論点6）`, T.MEMO_COMPANY === LEGAL_B.memoCompany && names >= 1 && names === count(all, 'ハヤマ製菓（架空）'))
+}
+{
+  const buy = fieldsFor('buy')
+  const parts: Record<string, string> = { ...T.MEMO_PARTS }
+  const entryReason = composeFrom(buy, parts)
+  const again = scoreRecord({ id: 'check-entry', seq: 1, source: 'practice', entryAt: 0, entryReason })
+  check('memo: 記入例の点は scoreRecord で出している（home-text.ts が /trade と同じ composeFrom で文を組み scoreRecord に渡す。数字を手で書かない）',
+    homeText.includes("export const MEMO_ENTRY_REASON = composeFrom(fieldsFor('buy'), MEMO_PARTS)") && /export const MEMO_SCORE = scoreRecord\(\{[^}]*source: 'practice'[^}]*entryReason: MEMO_ENTRY_REASON \}\)/.test(homeText)
+    && T.MEMO_ENTRY_REASON === entryReason && JSON.stringify(T.MEMO_SCORE) === JSON.stringify(again), JSON.stringify(T.MEMO_SCORE))
+  check('memo: 画面の点は {MEMO_SCORE.total}・満点は {SCORE_FULL}（配点の合計）・呼び名は {SCORE_TITLE}。数字の直書きが無い',
+    memo.includes('<span className={s.scoreLabel}>{SCORE_TITLE}</span>') && memo.includes('<span className={`${s.bigNum} ${s.scoreNum}`}>{MEMO_SCORE.total}</span>') && memo.includes('<span className={s.scoreOf}>/ {SCORE_FULL}</span>')
+    && homeText.includes('export const SCORE_FULL = SCORE_KEYS.reduce((sum, key) => sum + SCORE_WEIGHTS[key], 0)') && T.SCORE_FULL === 100 && SCORE_TITLE === '判断プロセス点')
+  const total = T.MEMO_SCORE.total
+  const itemOf = (k: string) => T.MEMO_SCORE.items.find(i => i.key === k)
+  check(`memo: 記入例は満点にしない（${total} / ${T.SCORE_FULL}。0 より大きく満点より小さい。「お手本」にしない＝論点6・行12）`, total !== null && total > 0 && total < T.SCORE_FULL)
+  check(`memo: 【降りる条件】は数字の無い文（${itemOf('exitRule')?.max}点のうち${itemOf('exitRule')?.earned}点＝EXIT_RULE_TEXT_ONLY。空欄にしない＝/trade では必須・行10）`,
+    itemOf('exitRule')?.earned === EXIT_RULE_TEXT_ONLY && itemOf('exitRule')?.max === SCORE_WEIGHTS.exitRule && T.MEMO_PARTS.exit.length > 0 && !/[0-9０-９]/.test(T.MEMO_PARTS.exit), T.MEMO_PARTS.exit)
+  check('memo: 記入例は /trade の必須と最低文字数を満たす（validateFrom が ok。ありえない状態の例にしない）・3欄とも書いてある', validateFrom(buy, parts).ok && buy.every(f => (parts[f.key] ?? '').length > 0), JSON.stringify(validateFrom(buy, parts).byKey))
+  const memoText = [T.MEMO_COMPANY, ...Object.values(T.MEMO_PARTS)].join('\n')
+  check('memo: 証券コード・株価・買値・株数・日付・金額を書かない（4桁の数字・円・ドル・$・¥・株価・買値・株数・◯月◯日・◯年 が無い。論点6）',
+    !/\d{4}|[0-9０-９]\s*(?:円|ドル|株|年|月|日)|[$¥]|株価|買値|株数|買った値/.test(memoText.normalize('NFKC')), memoText)
+  const bad = [...forbiddenWordsIn(memoText, FORBIDDEN_IN_OUTPUT), ...['目標', '日経', 'TOPIX', 'S&P', 'ダウ', 'ナスダック', 'NASDAQ', '上がりそう', '割安', '割高'].filter(w => memoText.includes(w)), ...LEGAL_2_5.filter(w => memoText.includes(w))]
+  check('memo: 記入例の文に禁止語（FORBIDDEN_IN_OUTPUT・LEGAL §2-5）・目標株価・実在の指数の名が無い', bad.length === 0, bad.join(' / '))
+  // 規則の1行（行11 ○: SCORE_ITEM_RULE から導く。「書きましょう」にしない）
+  const fieldLabels = buy.map(f => f.label)
+  check('memo: 行は 銘柄 → 見立て → 注目 → 降りる条件（欄の名は reason.ts の label・値は MEMO_PARTS）', JSON.stringify(T.MEMO_ROWS.map(r => r.label)) === JSON.stringify(['銘柄', ...fieldLabels])
+    && T.MEMO_ROWS[0].value === T.MEMO_COMPANY && T.MEMO_ROWS[0].rules.length === 0 && buy.every((f, i) => T.MEMO_ROWS[i + 1].value === parts[f.key]))
+  const lines = T.MEMO_ROWS.flatMap(r => r.rules)
+  const expected = SCORE_KEYS.map(k => ({ k, head: `${SCORE_ITEM_LABEL[k]}：${itemOf(k)?.max}点のうち${itemOf(k)?.earned}点` }))
+  const okLines = expected.every(({ k, head }) => {
+    const mine = lines.filter(l => l.startsWith(head))
+    if (mine.length !== 1) return false
+    const rest = mine[0].slice(head.length)
+    if (rest === '') return true
+    const m = /^（(.+)）$/.exec(rest)
+    return m != null && SCORE_ITEM_RULE[k].includes(`${m[1]}＝${itemOf(k)?.earned}`)
+  })
+  check(`memo: 規則の1行は5項目を1回ずつ「項目名：N点のうちM点」（N・M は scoreRecord の結果）。括弧の句は SCORE_ITEM_RULE の「…＝M」の写し（${lines.length} 行）`, lines.length === SCORE_KEYS.length && okLines, lines.join(' ｜ '))
+  check('memo: 規則の1行は指図にしない（書きましょう／書こう／してください／足りません が無い）・赤ペンなし（.memoRule は 14px・1.6・--ink-2）',
+    !/書きましょう|書こう|してください|足りません|不足/.test(lines.join('') + homeText) && /\.memoRule \{[^}]*font-size: 14px;[^}]*line-height: 1\.6;[^}]*color: var\(--ink-2\);/.test(homeCss)
+    && memo.includes('{row.rules.map(rule => (') && memo.includes('<p key={rule} className={s.memoRule}>{rule}</p>'))
+}
+check('memo: 点の直下・同じ図の中に SCOPE_NOTE →「記入例の会社は架空です。」（一字も変えない・LEGAL §4）',
+  /\{SCORE_FULL\}<\/span>\s*<\/p>\s*(?:\{\}\s*)?<p className=\{s\.figNote\}>\{SCOPE_NOTE\}<\/p>\s*<p className=\{s\.figNote\}>\{MEMO_FICTION_NOTE\}<\/p>\s*<\/div>\s*<\/figure>/.test(memo) && T.MEMO_FICTION_NOTE === LEGAL_B.memoFiction
+  && SCOPE_NOTE === 'この点は、書いた材料と過程についての点で、銘柄や売買の良し悪しではありません。')
+check('memo の見た目: max 680px・カード・padding 24（768 以上 40）・dt 14 --ink-2（640 以上 96px の列）・dd 17/1.7 --ink・札 14 --ink-2＋1px --border＋角丸 6・点 48・「/ 100」16 --ink-2・点と注記の間 16px・下段の上に 1px --border',
+  memo.includes('className={`${s.card} ${s.memo} ${s.afterHead}`}') && /\.memo \{[^}]*max-width: 680px;[^}]*padding: 24px;/.test(homeCss) && homeCss.includes('.memo { padding: 40px; }')
+  && /\.memoDt \{[^}]*font-size: 14px;[^}]*color: var\(--ink-2\);/.test(homeCss) && /@media \(min-width: 640px\) \{\s*\.memoRow \{[^}]*grid-template-columns: 96px minmax\(0, 1fr\);/.test(homeCss)
+  && /\.memoValue \{[^}]*font-size: 17px;[^}]*line-height: 1\.7;[^}]*color: var\(--ink\);/.test(homeCss)
+  && /\.badge \{[^}]*border: 1px solid var\(--border\);[^}]*border-radius: var\(--r-chip\);[^}]*font-size: 14px;[^}]*color: var\(--ink-2\);/.test(homeCss)
+  && /\.scoreNum \{[^}]*font-size: 48px;/.test(homeCss) && /\.scoreOf \{[^}]*font-size: 16px;[^}]*color: var\(--ink-2\);/.test(homeCss) && /\.scoreLine \{[^}]*align-items: baseline;[^}]*margin: 0 0 16px;/.test(homeCss)
+  && /\.memoFoot \{[^}]*padding-top: 24px;[^}]*border-top: 1px solid var\(--border\);/.test(homeCss) && homeCss.includes('.memoRow + .memoRow { margin-top: 20px; }'))
+
+console.log('■ axes（配点の一覧。LEGAL 行14〜17。数・名・規則は SCORE_WEIGHTS × SCORE_ITEM_LABEL × SCORE_ITEM_RULE）')
+check('axes: h2「点が付く、5つのこと。」（行14 ○）・リードは {SCORE_SOURCE_NOTE}（行15 の提案。文を作り直さない）', T.AXES_H2 === LEGAL_B.axesH2 && /<h2 id="axes-heading" className=\{s\.h2\}>\{AXES_H2\}<\/h2>\s*<p className=\{s\.lead\}>\{SCORE_SOURCE_NOTE\}<\/p>/.test(axes)
+  && SCORE_SOURCE_NOTE.includes('株価や損益は読んでいません。'))
+check('axes: 配点が SCORE_WEIGHTS と一致（SCORE_KEYS.map で {SCORE_WEIGHTS[key]} │ {SCORE_ITEM_LABEL[key]} │ {SCORE_ITEM_RULE[key]} を描く。節に数字・項目名の直書きが無い）',
+  axes.includes('{SCORE_KEYS.map(key => (') && axes.includes('<span className={`${s.bigNum} ${s.axisWeight}`}>{SCORE_WEIGHTS[key]}</span>') && axes.includes('<span className={s.axisName}>{SCORE_ITEM_LABEL[key]}</span>')
+  && axes.includes('<span className={s.axisRule}>{SCORE_ITEM_RULE[key]}</span>') && !HAND_WRITTEN.test(textNodes(axes)), textNodes(axes))
+check(`axes: 配点は 30／25／15／15／15（オーナー決定2。手本の 25/25/20/15/15 ではない）・合計 100・「5つのこと」＝項目は5つ: ${SCORE_KEYS.map(k => `${SCORE_WEIGHTS[k]} ${SCORE_ITEM_LABEL[k]}`).join('／')}`,
+  JSON.stringify(SCORE_KEYS.map(k => SCORE_WEIGHTS[k])) === JSON.stringify([30, 25, 15, 15, 15]) && SCORE_KEYS.length === 5 && T.AXES_H2.includes(`${SCORE_KEYS.length}つ`) && SCORE_KEYS.reduce((a, k) => a + SCORE_WEIGHTS[k], 0) === T.SCORE_FULL)
+check('axes: 一覧の直下（地の上）に「数字は配点です。合計100点。」＋SCORE_PAST_NOTE（行17 ○・§4。合計は SCORE_FULL から）',
+  /<\/ul>\s*(?:\{\}\s*)?<p className=\{s\.axesNote\}>\{AXES_TOTAL_NOTE\}\{SCORE_PAST_NOTE\}<\/p>/.test(axes) && T.AXES_TOTAL_NOTE === LEGAL_B.axesNote && homeText.includes('`数字は配点です。合計${SCORE_FULL}点。`') && SCORE_PAST_NOTE.includes('85点満点を100点に換算'))
+check('axes の見た目: max 880px・1枚のカードを行に分ける（行間に 1px --border・各行 py 20）・640 以上 72px │ 200px │ 残り・配点 40/700・項目名 18/600・規則 15 --ink-2・注記 15 --ink-2',
+  axes.includes('<ul role="list" className={`${s.card} ${s.axes} ${s.afterLead}`}>') && /\.axes \{[^}]*max-width: 880px;/.test(homeCss) && /\.axis \{[^}]*padding: 20px 0;/.test(homeCss) && homeCss.includes('.axis + .axis { border-top: 1px solid var(--border); }')
+  && homeCss.includes('.axis { grid-template-columns: 72px 200px minmax(0, 1fr); }') && /\.axisWeight \{[^}]*font-size: 40px;/.test(homeCss) && /\.axisName \{[^}]*font-size: 18px;[^}]*font-weight: 600;/.test(homeCss)
+  && /\.axisRule \{[^}]*font-size: 15px;[^}]*color: var\(--ink-2\);/.test(homeCss) && /\.axesNote \{[^}]*font-size: 15px;[^}]*color: var\(--ink-2\);/.test(homeCss))
+
+console.log('■ process（4マス。LEGAL 行18〜21・46・論点3・§2-2。呼び名だけの概念図）')
+check('process: h2「結果と、／書いた過程は別もの。」（行18 ○）・図の aria-label「判断プロセス点と結果の4マス」（行46 △）', JSON.stringify([...T.PROCESS_H2_LINES]) === JSON.stringify(LEGAL_B.processH2) && T.PROCESS_ARIA === LEGAL_B.processAria
+  && processSec.includes('<h2 id="process-heading" className={s.h2}>{PROCESS_H2_LINES[0]}<br />{PROCESS_H2_LINES[1]}</h2>'))
+check('process: 本物の <table>（thead の列見出し th scope="col" は QUADRANT_AXIS_LABEL.loss → .win・行見出し th scope="row" は QUADRANT_AXIS_LABEL[row.axis]・マスは <td>）。<div> の格子で作らない（role は表の役割の明示だけ）',
+  count(processSec, '<table') === 1 && count(processSec, '<thead') === 1 && count(processSec, '<tbody') === 1 && !/<div/.test(between(processSec, '<table', '</table>'))
+  && [...processSec.matchAll(/role="([a-z]+)"/g)].map(m => m[1]).join(',') === 'table,rowgroup,row,cell,columnheader,columnheader,rowgroup,row,rowheader,cell'
+  && /<th role="columnheader" scope="col" id="quad-col-loss" className=\{s\.quadCol\}>\{QUADRANT_AXIS_LABEL\.loss\}<\/th>\s*<th role="columnheader" scope="col" id="quad-col-win" className=\{s\.quadCol\}>\{QUADRANT_AXIS_LABEL\.win\}<\/th>/.test(processSec)
+  && processSec.includes('<th role="rowheader" scope="row" id={`quad-row-${row.axis}`} className={s.quadRow}>{QUADRANT_AXIS_LABEL[row.axis]}</th>') && count(processSec, '<td') === 2 && processSec.includes('{QUADRANT_SUB[cell.key]}'))
+{
+  const rows = between(page, 'const QUADRANT_ROWS = [', '] as const')
+  const keys = [...rows.matchAll(/key: '(\w+)'/g)].map(m => m[1])
+  const axesOrder = [...rows.matchAll(/axis: '(\w+)'/g)].map(m => m[1])
+  const cols = [...rows.matchAll(/col: '(\w+)'/g)].map(m => m[1])
+  check('process: 4マスの並びは QUADRANT_KEYS と同じ（左上 不運 → 右上 実力 → 左下 学びの宝庫 → 右下 運）・段は 60点以上 → 未満・列は 下で終えた → 上で終えた',
+    JSON.stringify(keys) === JSON.stringify([...QUADRANT_KEYS]) && JSON.stringify(axesOrder) === JSON.stringify(['good', 'rough']) && JSON.stringify(cols) === JSON.stringify(['loss', 'win', 'loss', 'win'])
+    && QUADRANT_AXIS_LABEL.good === `判断プロセス点 ${PROCESS_THRESHOLD}点以上` && QUADRANT_AXIS_LABEL.rough === `判断プロセス点 ${PROCESS_THRESHOLD}点未満` && QUADRANT_AXIS_LABEL.loss === '下で終えた' && QUADRANT_AXIS_LABEL.win === '上で終えた', keys.join(','))
+}
+check('process: 4マスに数字が無い（件数・丸・割合を置かない＝LEGAL §2-2）。マスの中身は {QUADRANT_SUB[cell.key]} だけ・呼び名に数字が無い・ofText／count／% ／丸（rounded-full・<svg・<circle・<span）が節に無い',
+  /<td[^>]*>\s*\{QUADRANT_SUB\[cell\.key\]\}\s*<\/td>/.test(processSec.replace(/=>/g, ' ')) && Object.values(QUADRANT_SUB).every(v => !/[0-9０-９%％]/.test(v)) && !HAND_WRITTEN.test(textNodes(processSec))
+  && !/ofText|countText|\bcount\b|placed|%|rounded-full|<svg|<circle|<span|<ul|<li/.test(processSec), textNodes(processSec))
+check('process: マスと見出しの対応は位置に頼らない（列見出しに id="quad-col-loss／win"・行見出しに id={`quad-row-${row.axis}`}・マスに headers={`quad-row-${row.axis} quad-col-${cell.col}`}。id は QUADRANT_ROWS の axis・col と一致）',
+  processSec.includes('headers={`quad-row-${row.axis} quad-col-${cell.col}`}') && count(page, 'id="quad-col-loss"') === 1 && count(page, 'id="quad-col-win"') === 1 && count(page, 'id={`quad-row-${row.axis}`}') === 1
+  && [...between(page, 'const QUADRANT_ROWS = [', '] as const').matchAll(/col: '(\w+)'/g)].every(m => ['loss', 'win'].includes(m[1])))
+check('process: 左上の空きマス <td role="cell" className={s.quadCorner} /> は thead の先頭に残す（中身なし・aria-hidden を付けない＝列の数が tbody と合う）',
+  /<tr role="row" className=\{s\.quadTr\}>\s*(?:\{\}\s*)?<td role="cell" className=\{s\.quadCorner\} \/>\s*<th role="columnheader"/.test(processSec) && !/quadCorner[^>]*aria-hidden/.test(processSec) && !/\.quadCorner \{[^}]*display: none/.test(homeCss))
+check('process: マスの読み上げ名は QUADRANT_AXIS_LABEL から組む（aria-label={`段・列：呼び名`}。旧ラベルの語を使わない＝行46）',
+  processSec.includes('aria-label={`${QUADRANT_AXIS_LABEL[row.axis]}・${QUADRANT_AXIS_LABEL[cell.col]}：${QUADRANT_SUB[cell.key]}`}'))
+check('process: 「運」だけ 2px --ink の縁取り（QUADRANT_EMPHASIS のマスに .quadLuck。/review と同じ強さまで。塗り・グラデーション・太さの差・光の玉なし）',
+  processSec.includes('className={cell.key === QUADRANT_EMPHASIS ? `${s.quadCell} ${s.quadLuck}` : s.quadCell}') && homeCss.includes('.quadLuck { border: 2px solid var(--ink); }') && QUADRANT_EMPHASIS === 'roughWin' && QUADRANT_SUB[QUADRANT_EMPHASIS] === '運'
+  && homeCssBlocks.filter(b => /^\.quad/.test(b.selector)).every(b => !/gradient|shadow|var\(--brand|var\(--warning/.test(b.body)) && homeCssBlocks.filter(b => b.selector === '.quadLuck').every(b => !/background|font-weight/.test(b.body))
+  && /\.quadCell \{[^}]*border: 1px solid var\(--border\);[^}]*border-radius: var\(--r-card\);[^}]*background: var\(--card\);/.test(homeCss))
+check('process: QUADRANT_NAME_NOTE が4マスの直下（</table> の次の <figcaption>・同じ図の中）→ SCOPE_NOTE → 図を閉じてから「運」の1文（LEGAL 行20・§4）',
+  /<\/table>\s*(?:\{\}\s*)?<figcaption className=\{s\.quadCaption\}>\s*<p className=\{s\.figNote\}>\{QUADRANT_NAME_NOTE\}<\/p>\s*<p className=\{s\.figNote\}>\{SCOPE_NOTE\}<\/p>\s*<\/figcaption>\s*<\/figure>\s*<p className=\{s\.processLine\}>\{PROCESS_LUCK_LINE\}<\/p>/.test(processSec)
+  && count(page, '{QUADRANT_NAME_NOTE}') === 2 && QUADRANT_NAME_NOTE === '「実力」「運」などは、点と結果の組み合わせに付けた呼び名で、次の売買の結果を示すものではありません。')
+check('process: 「運」の1文は LEGAL 行21 の代案（位置に頼らない。「右下」「気づきにくい」を書かない）。呼び名は QUADRANT_SUB・点の線は PROCESS_THRESHOLD から',
+  T.PROCESS_LUCK_LINE === LEGAL_B.luck && homeText.includes('`「${QUADRANT_SUB[QUADRANT_EMPHASIS]}」は、${PROCESS_THRESHOLD}点未満で、買った値より上で終えた記録に付けた呼び名です。`') && !/右下|気づきにくい/.test(page + homeText), T.PROCESS_LUCK_LINE)
+check('process の見た目: max 720px・thead／tbody は2列の格子（gap 12）・tr は display: contents・左上の空きマスは読み上げに残して場所を取らない（1px に切り抜く。display: none にしない）・行見出しは全幅の横書き（14 --ink-2・左・上 8px）・列見出し 14 --ink-2 中央・マス min-h 96（1024 以上 128）・呼び名 clamp(20px, 1vw + 16px, 28px)/600・注記は図の 20px 下・1文は 32px 下 18px（768 以上 20px）--ink-2',
+  /\.quad \{[^}]*max-width: 720px;/.test(homeCss) && /\.quadGrid \{[^}]*display: grid;[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);[^}]*gap: 12px;/.test(homeCss) && homeCss.includes('.quadTr { display: contents; }') && /\.quadCorner \{\s*position: absolute;\s*width: 1px;\s*height: 1px;\s*padding: 0;\s*overflow: hidden;\s*clip-path: inset\(50%\);\s*\}/.test(homeCss) && /\.quadTable \{[^}]*position: relative;/.test(homeCss)
+  && /\.quadRow \{[^}]*grid-column: 1 \/ -1;[^}]*padding: 8px 0 0;[^}]*font-size: 14px;[^}]*color: var\(--ink-2\);[^}]*text-align: left;/.test(homeCss) && /\.quadCol \{[^}]*font-size: 14px;[^}]*color: var\(--ink-2\);[^}]*text-align: center;/.test(homeCss)
+  && /\.quadCell \{[^}]*min-height: 96px;[^}]*font-size: clamp\(20px, 1vw \+ 16px, 28px\);[^}]*font-weight: 600;/.test(homeCss) && homeCss.includes('.quadCell { min-height: 128px; }')
+  && homeCss.includes('.quadCaption { margin-top: 20px; }') && /\.processLine \{[^}]*margin: 32px auto 0;[^}]*font-size: 18px;[^}]*color: var\(--ink-2\);[^}]*text-wrap: balance;/.test(homeCss) && homeCss.includes('.processLine { font-size: 20px; }'))
+check('4マスの節と AI の実例の節を離す（process → review → how → AI の実例。上下に並べない＝LEGAL §2-4）・AI の実例に点や4マスの定数を使わない',
+  page.indexOf('data-section="process"') < page.indexOf('data-section="review"') && page.indexOf('data-section="review"') < page.indexOf('data-section="how"') && page.indexOf('data-section="how"') < page.indexOf('data-section="ai-examples"')
+  && !/MEMO_SCORE|SCORE_|QUADRANT_|SCOPE_NOTE|scoreRecord/.test(ai) && !/scoreRecord/.test(page))
+
+console.log('■ review（書けている項目の棒・表示例。LEGAL 行22〜24・47。数字は架空・home-text.ts の別定数）')
+check('review: h2「続けると、／書けていない欄が見える。」（行22 ○）・図の aria-label「記録に書けている項目の表示例（数字は架空）」（行47 △）', JSON.stringify([...T.REVIEW_H2_LINES]) === JSON.stringify(LEGAL_B.reviewH2) && T.REVIEW_ARIA === LEGAL_B.reviewAria
+  && reviewSec.includes('className={s.h2}>{REVIEW_H2_LINES[0]}<br />{REVIEW_H2_LINES[1]}</h2>') && T.REVIEW_ARIA.includes('表示例') && T.REVIEW_ARIA.includes('架空'))
+check('review: 「表示例」「架空」の明記＝figcaption「24件書いた場合の表示例です。数字は架空です。」が図の中・棒の直下（行24 ○・決定7。件数は REVIEW_EXAMPLE_TOTAL から）',
+  T.REVIEW_CAPTION === LEGAL_B.reviewCaption && homeText.includes('`${REVIEW_EXAMPLE_TOTAL}件書いた場合の表示例です。数字は架空です。`') && /<\/ul>\s*(?:\{\}\s*)?<figcaption className=\{s\.barCaption\}>\{REVIEW_CAPTION\}<\/figcaption>\s*<\/figure>/.test(reviewSec)
+  && /\.barCaption \{[^}]*margin-top: 24px;[^}]*font-size: 15px;[^}]*color: var\(--ink-2\);/.test(homeCss))
+check(`review: 棒は COMPLETENESS_KEYS の固定順（${COMPLETENESS_KEYS.map(k => COMPLETENESS_LABEL[k]).join(' → ')}）・ラベルは {COMPLETENESS_LABEL[bar.key]}・「逆のシナリオ」など無い欄を出さない`,
+  JSON.stringify(T.REVIEW_EXAMPLE_BARS.map(b => b.key)) === JSON.stringify([...COMPLETENESS_KEYS]) && reviewSec.includes('<span className={s.barLabel}>{COMPLETENESS_LABEL[bar.key]}</span>') && reviewSec.includes('{REVIEW_EXAMPLE_BARS.map(bar => ('))
+check(`review: 値は ofText（件数を併記。割合だけにしない）・24 の内側で計算が合う・分母は4項目とも同じ（COMPLETENESS_CATALYST_NOTE が要らない形）: ${T.REVIEW_EXAMPLE_BARS.map(b => ofText(b.total, b.written)).join(' ／ ')}`,
+  reviewSec.includes('<span className={s.barValue}>{ofText(bar.total, bar.written)}</span>') && T.REVIEW_EXAMPLE_TOTAL === 24 && T.REVIEW_EXAMPLE_BARS.every(b => b.total === T.REVIEW_EXAMPLE_TOTAL && Number.isInteger(b.written) && b.written >= 0 && b.written <= b.total)
+  && ofText(24, 7) === '24件のうち7件（29%）' && T.REVIEW_EXAMPLE_BARS.some(b => ofText(b.total, b.written) === '24件のうち7件（29%）'))
+{
+  let weakest = T.REVIEW_EXAMPLE_BARS[0]
+  for (const b of T.REVIEW_EXAMPLE_BARS) if (b.written / b.total < weakest.written / weakest.total) weakest = b
+  check(`review: いちばん書けていない項目（${COMPLETENESS_LABEL[weakest.key]}・/review の CompletenessBars と同じ選び方）だけラベルと値を --warning-ink・600（赤 --danger は使わない。棒の色は変えない）`,
+    T.REVIEW_EXAMPLE_WEAKEST === weakest.key && weakest.written < weakest.total && reviewSec.includes('className={bar.key === REVIEW_EXAMPLE_WEAKEST ? `${s.barRow} ${s.barWeak}` : s.barRow}')
+    && /\.barWeak \.barLabel,\s*\.barWeak \.barValue \{\s*font-weight: 600;\s*color: var\(--warning-ink\);/.test(homeCss))
+}
+check('review: 棒の幅は (bar.written / bar.total) * 100 から出す（値の文字 ofText と同じ2つの数。幅を別の数で書かない）',
+  reviewSec.includes('<span className={s.barFill} style={{ width: `${(bar.written / bar.total) * 100}%` }} />') && count(reviewSec, 'style=') === 1)
+check('review の見た目: max 640px・地の上（カードにしない）・行間 20・640 以上 120px │ 棒 │ 値（gap 16・中央そろえ）・未満はラベルと値 → 棒の2行・ラベル 15 --ink-2・値 15 --ink tabular・棒 h10・999px・下地 --surface＋1px --border・塗り --ink・動きなし',
+  reviewSec.includes('<figure aria-label={REVIEW_ARIA} className={`${s.bars} ${s.afterHead}`}>') && !reviewSec.includes('s.card') && /\.bars \{[^}]*max-width: 640px;/.test(homeCss) && /\.barList \{[^}]*row-gap: 20px;/.test(homeCss)
+  && /\.barRow \{[^}]*grid-template-columns: minmax\(0, 1fr\) max-content;[^}]*grid-template-areas: 'label value' 'bar bar';[^}]*column-gap: 16px;[^}]*align-items: center;/.test(homeCss)
+  && /@media \(min-width: 640px\) \{\s*\.barRow \{\s*grid-template-columns: 120px minmax\(0, 1fr\) max-content;\s*grid-template-areas: 'label bar value';/.test(homeCss)
+  && /\.barLabel \{[^}]*font-size: 15px;[^}]*color: var\(--ink-2\);/.test(homeCss) && /\.barValue \{[^}]*font-size: 15px;[^}]*color: var\(--ink\);[^}]*font-variant-numeric: tabular-nums;/.test(homeCss)
+  && /\.barTrack \{[^}]*height: 10px;[^}]*border: 1px solid var\(--border\);[^}]*border-radius: var\(--r-pill\);[^}]*background: var\(--surface\);/.test(homeCss) && /\.barFill \{[^}]*border-radius: var\(--r-pill\);[^}]*background: var\(--ink\);/.test(homeCss)
+  && homeCssBlocks.filter(b => /^\.bar/.test(b.selector)).every(b => !/transition|animation|transform|gradient/.test(b.body)))
 
 console.log('■ how（3段＝書く → くらべる → 振り返り。<ol>・番号の文字なし・見出しは路から引く）')
 check('how: h2 は {HOW_H2_LINES[0]}<br />{HOW_H2_LINES[1]}・その下に <ol className={`${s.grid3} ${s.stages} ${s.afterHead}`} aria-label="このサイトの3つの段">',
@@ -464,7 +694,7 @@ check('AI の実例: 注記（C）{NOTE_AI} が実例の後に1つ（.note・15p
   count(page, '{NOTE_AI}') === 1 && ai.includes('<p className={s.note}>{NOTE_AI}</p>') && ai.indexOf('<AnswerCheckCard') < ai.indexOf('{NOTE_AI}') && fragments.includes(`export const NOTE_AI =\n  '${NOTE_AI}'`) && !page.includes(NOTE_AI) && page.includes("from '@/components/entry/fragments'"))
 check('AI の実例: /watch へ「AIの判断を全部読む →」は {SHOW_AI_WATCH && ( の内側の1本（二択。出し分けの規則は scripts/check-watch-reachable.ts）',
   /\{SHOW_AI_WATCH && \(\s*<Link href="\/watch" className=\{s\.textLink\}>AIの判断を全部読む →<\/Link>\s*\)\}/.test(ai) && count(page, 'href="/watch"') === 1)
-check('AI の記録はヒーロー・who・how・not・faq・start に出さない（AnswerCheckCard は AI の実例の区画だけ）', !/<AnswerCheckCard/.test(hero + who + how + notSec + faq + start))
+check('AI の記録はヒーロー・who・memo・axes・process・review・how・not・faq・start に出さない（AnswerCheckCard は AI の実例の区画だけ）', !/<AnswerCheckCard/.test(hero + who + memo + axes + processSec + reviewSec + how + notSec + faq + start))
 check('「まだ無い」の文は N営業日の条件を書く（MIN_ELAPSED_BUSINESS_DAYS から）・「20営業日」の直書きが無い',
   page.includes('const EMPTY_LINE = `並べて見せられるAIの記録は、まだありません（判断日から${MIN_ELAPSED_BUSINESS_DAYS}営業日以上たったものが要ります）。`') && !/20営業日/.test(page + homeText))
 check('カード: 面は枠つき・出所の行がある（R8・R11）・14px（text-small）・12px（text-caption）が無い', card.includes('rounded-card border border-border p-4') && card.includes('{example.source}') && !card.includes('text-caption') && card.includes('<p className="text-small text-muted tabular-nums">{asOf}{elapsed}。縦の破線は判断日。</p>'))
@@ -495,11 +725,12 @@ check('href="/trade" の直書きはヒーローと start の2か所だけ（行
 
 console.log('■ 節の並びと余白（SPEC §2-C 共通）')
 {
-  const order = ['data-section="hero"', 'data-section="who"', 'data-section="how"', 'data-section="ai-examples"', 'data-section="not"', 'data-section="faq"', 'data-section="start"', 'data-section="disclaimer"'].map(k => page.indexOf(k))
-  check('並び: hero → who → [S-D2b の場所] → how → AI の実例 → not → faq → start → 免責', order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])) && pageRaw.includes('[S-D2b] memo → axes → process（4マス）→ review（棒）はここに入る') && pageRaw.indexOf('[S-D2b] memo') > pageRaw.indexOf('data-section="who"') && pageRaw.indexOf('[S-D2b] memo') < pageRaw.indexOf('data-section="how"'))
+  const SECTION_ORDER = ['hero', 'who', 'memo', 'axes', 'process', 'review', 'how', 'ai-examples', 'not', 'faq', 'start', 'disclaimer']
+  const order = SECTION_ORDER.map(k => page.indexOf(`data-section="${k}"`))
+  check('並び: hero → who → memo → axes → process → review → how → AI の実例 → not → faq → start → 免責（SPEC §2-C。点を使う4節は who の後・how の前）',
+    order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])), order.join(','))
+  check('data-section は12個（節11＋disclaimer）で、同じ名前が2つ無い', count(page, 'data-section="') === SECTION_ORDER.length && SECTION_ORDER.every(k => count(page, `data-section="${k}"`) === 1))
 }
-check('S-D2b の節（memo・axes・process・review）はまだ無い（data-section が7つ＋disclaimer）・scoreRecord／SCORE_WEIGHTS／QUADRANT_SUB を import していない',
-  count(page, 'data-section="') === 8 && !/data-section="(?:memo|axes|process|review)"/.test(page) && !/scoreRecord|SCORE_WEIGHTS|QUADRANT_SUB|COMPLETENESS_LABEL/.test(page))
 check('home.module.css: 局所変数 --sec-pad 64/96/128・--hero-pt 80/96/120・--start-pt 96/128/160（<768／768〜1279／≥1280）',
   homeCss.includes('--sec-pad: 64px;') && homeCss.includes('--hero-pt: 80px;') && homeCss.includes('--start-pt: 96px;')
   && /@media \(min-width: 768px\) \{\s*\.page \{[^}]*--sec-pad: 96px;[^}]*--hero-pt: 96px;[^}]*--start-pt: 128px;/.test(homeCss)
@@ -514,7 +745,7 @@ check('home.module.css: 見出しの段階 h1 clamp(36px, 6.4vw + 11px, 96px)/1.
   && /\.h2 \{[^}]*font-size: clamp\(28px, 4\.2vw \+ 12px, 64px\);[^}]*line-height: 1\.2;[^}]*font-weight: 700;[^}]*letter-spacing: -0\.02em;[^}]*font-feature-settings: 'palt';/.test(homeCss) && !homeCss.includes('word-break'))
 check('home.module.css: 本文 17px・1.8・--ink（.page）。リード 17px（768 以上 19px）・1.7・--ink-2・max 30em', /\.page \{[^}]*color: var\(--ink\);[^}]*font-size: 17px;[^}]*line-height: 1\.8;/.test(homeCss)
   && /\.lead \{[^}]*max-width: 30em;[^}]*font-size: 17px;[^}]*line-height: 1\.7;[^}]*color: var\(--ink-2\);/.test(homeCss) && homeCss.includes('.lead { font-size: 19px; }'))
-check('home.module.css: 小さな上書きラベルを作らない（uppercase 無し・letter-spacing は見出し .h1/.h2/.h3 だけ）', !/text-transform:\s*uppercase/.test(homeCss) && homeCssBlocks.filter(b => /letter-spacing/.test(b.body)).map(b => b.selector).join(',') === '.h1,.h2,.h3' && !/uppercase|tracking-/.test(page))
+check('home.module.css: 小さな上書きラベルを作らない（uppercase 無し・letter-spacing は見出し .h1/.h2/.h3 と大きな数字 .bigNum だけ＝SPEC §2-C 字の段階）', !/text-transform:\s*uppercase/.test(homeCss) && homeCssBlocks.filter(b => /letter-spacing/.test(b.body)).map(b => b.selector).join(',') === '.h1,.h2,.h3,.bigNum' && !/uppercase|tracking-/.test(page))
 check('globals.css: :root のトークン（22個）は変えない（ホーム専用の寸法は home.module.css に閉じる）', count(between(css, ':root {', '\n}'), /^\s{2}--[a-z-]+:/gm) === 22 + 5 && !css.includes('--sec-pad') && !css.includes('--orb-') && !css.includes('--hero-pt'))
 check('home.module.css: 旧 Steep 版の仕掛け（--wash・--panel・--font-display・--anchor・--peek・.ui[data-ui]・.stack・.layer）を持ち越していない',
   !/--wash|--panel|--font-display|--anchor|--peek|data-ui|\.stack|\.layer/.test(homeCss))
@@ -527,7 +758,9 @@ check('.textLink / .inlineLink: --ink・下線 1px --border-input（ホバーで
   && /\.inlineLink \{[^}]*color: var\(--ink\);[^}]*text-decoration-line: underline;[^}]*text-decoration-color: var\(--border-input\);/.test(homeCss) && /\.textLink:hover,\s*\.inlineLink:hover \{ text-decoration-color: currentColor; \}/.test(homeCss))
 check('焦点: .button・.textLink・.inlineLink の :focus-visible は --focus の 2px＋2px', /\.button:focus-visible,\s*\.textLink:focus-visible,\s*\.inlineLink:focus-visible \{\s*outline: 2px solid var\(--focus\);\s*outline-offset: 2px;/.test(homeCss))
 check('home.module.css: --brand の塗りは .button だけ（見出し・線・下線に使わない）', homeCssBlocks.filter(b => /var\(--brand\)/.test(b.body)).map(b => b.selector).join(',') === '.button')
-check('home.module.css: --surface（半透明の膜）の上に文字を置かない（--surface の参照が無い）・--danger／--success を使わない（赤ペン無し＝Q5）', !/var\(--surface\)|var\(--danger\)|var\(--success\)/.test(homeCss))
+check('home.module.css: --surface（半透明の膜）の上に文字を置かない（--surface は棒の下地 .barTrack だけ＝aria-hidden の飾りで中に文字が無い）・--danger／--success を使わない（赤ペン無し＝Q5）',
+  homeCssBlocks.filter(b => /var\(--surface\)/.test(b.body)).map(b => b.selector).join(',') === '.barTrack' && !/var\(--danger\)|var\(--success\)/.test(homeCss)
+  && /<span className=\{s\.barTrack\} aria-hidden="true">\s*<span className=\{s\.barFill\}[^>]*\/>\s*<\/span>/.test(page) && count(page, 's.barTrack') === 1)
 
 console.log('■ 動き（入場は h1 だけ。光の玉は静止。スクロールの入場なし）')
 check('スクロールの入場を置かない: data-reveal・IntersectionObserver・useReveal・data-motion が page・CSS に無く、components/entry/useReveal.ts が無い', !/data-reveal|IntersectionObserver|useReveal|data-motion/.test(page + homeCss) && !exists('components/entry/useReveal.ts'))
@@ -542,7 +775,7 @@ check('トップ・文言: localStorage／sessionStorage／document.cookie／use
 check('トップ: fetch は /api/entry/examples の1本だけ', count(page, 'fetch(') === 1 && page.includes("fetch('/api/entry/examples', { signal: ctrl.signal })"))
 check('トップ: 時刻・乱数で中身を変えない（Date.now／Math.random／new Date が無い）', !/Date\.now|Math\.random|new Date\(/.test(page + homeText))
 check('トップ: ログイン状態・利用者で出し分けない（session／cookies／headers／auth／user が無い）・選び方を画面で作り直していない（.sort／.filter／changePct の比較が無い）',
-  !/\b(?:session|cookies|headers|auth|signedIn)\b/.test(page) && !/\.sort\(|\.filter\(/.test(page) && !/changePct\s*[<>]/.test(page))
+  !/\b(?:session|cookies|headers|auth|signedIn)\b/.test(page.replace(/\bheaders=\{`quad-row-/g, '')) && !/\.sort\(|\.filter\(/.test(page) && !/changePct\s*[<>]/.test(page))
 check("トップ: 状態は loading / ready / empty / error の4つ・catch は 'error'・HTTP が ok でないと throw・形が違えば throw",
   page.includes("type HomeState = 'loading' | 'ready' | 'empty' | 'error'") && page.split('\n').filter(l => l.includes('.catch(')).every(l => l.includes("setState('error')")) && page.includes('if (!r.ok) throw') && page.includes('if (!isExamplesBody(body)) throw'))
 check('トップ: AbortController で時間切れ（15秒）・アンマウントで abort と clearTimeout', page.includes('new AbortController()') && page.includes('FETCH_TIMEOUT_MS = 15_000') && page.includes('return () => { alive = false; clearTimeout(timer); ctrl.abort() }'))
@@ -622,6 +855,11 @@ console.log('  差し替えた: h1 の文と段階（明朝 → Geist＋Noto San
 console.log('          実演パネル・断片・--wash・--panel の検査を外した（部品は残す）／文言は lib/entry/home-text.ts と LEGAL §3 の文で照合')
 console.log('  新しく足した: 光の玉（生の色2つ・濃さ上限・filter なし・疑似要素3つ・芯の上で --ink 4.5）／.heroGlow は h1 だけ・.startGlow は h2 だけ／1円の行・Disclaimer・注記が玉と .rise の外／')
 console.log('          h1 9字・h2 12字／FAQ <dl>・Q4 が /privacy の部分文字列／LEGAL §2-5 の語と 無料・料金・有料・準備中・まだ／home-text.ts の SEED 非 import・数は定数／AI の実例が how の外・見出しなし')
+console.log('情報: S-D2b（2026-11-17）で足した・直した検査（reviewer 用）')
+console.log('  足した: 節の並び（who → memo → axes → process → review → how）／配点が SCORE_WEIGHTS と一致／記入例の点は scoreRecord・満点でない・【降りる条件】は数字の無い文／')
+console.log('          規則の1行は scoreRecord と SCORE_ITEM_RULE から／4マスは <table>・件数や丸や割合なし・「運」だけ 2px --ink・直下に QUADRANT_NAME_NOTE → SCOPE_NOTE／')
+console.log('          「架空の記入例」「表示例」「架空」の明記／見本データ（seed・/dev）を import しない／lib/review/report の定数に LEGAL §2-5 の語が無い（QUADRANT_SUB の「実力」だけ例外）')
+console.log('  直した（意味は同じ）: 「S-D2b の節はまだ無い」→ 4節がある／QUADRANT_NAME_NOTE の import の照合／letter-spacing に .bigNum／--surface は .barTrack だけ')
 console.log('')
 console.log(`PASS ${passed} 件 / FAIL ${failed} 件`)
 if (failed) process.exit(1)

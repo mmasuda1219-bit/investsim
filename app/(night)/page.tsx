@@ -11,17 +11,25 @@ import { LAB_9983, fyLabel } from '@/lib/lab/9983'
 import { formatSignedPercent } from '@/lib/lab/money'
 import { signWord } from '@/lib/lab/display'
 import { FIXED_COMPANY_NOTE } from '@/lib/lab/fixed-note'
-import { QUADRANT_NAME_NOTE } from '@/lib/review/report/text'
+import { SCORE_WEIGHTS } from '@/lib/review/report/score'
+import {
+  COMPLETENESS_LABEL, QUADRANT_AXIS_LABEL, QUADRANT_EMPHASIS, QUADRANT_NAME_NOTE, QUADRANT_SUB, SCOPE_NOTE, SCORE_ITEM_LABEL,
+  SCORE_ITEM_RULE, SCORE_PAST_NOTE, SCORE_SOURCE_NOTE, SCORE_TITLE, ofText,
+} from '@/lib/review/report/text'
+import { SCORE_KEYS } from '@/lib/review/report/types'
 import { ACTION_LABEL, NOTE_AI, type HomeExample } from '@/components/entry/fragments'
 import {
-  BACKFILL_LINK, FAQ_H2, FAQ_Q1, FAQ_Q2, FAQ_Q3, FAQ_Q4, HERO_H1_LINES, HERO_SUPPORT, HOW_BODY, HOW_H2_LINES,
-  LOGIN_NOTE, NOT_H2, NOT_ITEMS, PRIMARY_BUTTON, START_H2, WHO_ITEMS,
+  AXES_H2, AXES_TOTAL_NOTE, BACKFILL_LINK, FAQ_H2, FAQ_Q1, FAQ_Q2, FAQ_Q3, FAQ_Q4, HERO_H1_LINES, HERO_SUPPORT, HOW_BODY, HOW_H2_LINES,
+  LOGIN_NOTE, MEMO_ARIA, MEMO_BADGE, MEMO_FICTION_NOTE, MEMO_H2_LINES, MEMO_ROWS, MEMO_SCORE, MEMO_TITLE, NOT_H2, NOT_ITEMS,
+  PRIMARY_BUTTON, PROCESS_ARIA, PROCESS_H2_LINES, PROCESS_LUCK_LINE, REVIEW_ARIA, REVIEW_CAPTION, REVIEW_EXAMPLE_BARS,
+  REVIEW_EXAMPLE_WEAKEST, REVIEW_H2_LINES, SCORE_FULL, START_H2, WHO_ITEMS,
 } from '@/lib/entry/home-text'
 import s from '@/components/entry/home.module.css'
 
 /**
  * トップページ＝入口画面。黒の地・オーナーの手本（Claude Design・docs/design/home-2026-11-14/Main.dc.html）で作り直した
  * S-D2a 版（2026-11-16・DECISIONS.md 2026-11-14）。それまでの正（Steep の様式・2026-10-25）から替えた。
+ * S-D2b（2026-11-17）で点を使う4つの節（memo・axes・process・review）を who と how の間に足した。
  * 文言の正は lib/entry/home-text.ts（legal-compliance の LEGAL.md §3 を通した文だけ）。見た目の正は SPEC.md §2-B・§2-C と
  * components/entry/home.module.css。:root の22トークンには触らない。
  *
@@ -30,12 +38,18 @@ import s from '@/components/entry/home.module.css'
  *   hero   … 光の玉（.heroGlow の疑似要素。中は h1 だけ）→ 支えの1文 → 1円の行（法務・玉の外・入場なし）→ 主ボタン（/trade）
  *            → ログインの文 → 文字リンク（/review/backfill）
  *   who    … 見出しなし・3枚のカード
- *   [S-D2b: memo（判断メモの記入例・架空）→ axes（点が付く5つのこと）→ process（4マス）→ review（棒）を、ここ（who と how の間）に
- *            足す。点を使う節は legal-compliance の判定の後（PLAN §2）。文言は home-text.ts に、数と語は lib/review/report の定数から]
+ *   memo   … h2 → <figure aria-label="判断メモの記入例（架空）">（札「架空の記入例」・銘柄＋ /trade の3つの問い・各欄の下に規則の1行・
+ *            判断プロセス点＝scoreRecord の計算結果・直下に SCOPE_NOTE →「記入例の会社は架空です。」）。赤ペンは置かない（Q5）
+ *   axes   … h2 → リード（SCORE_SOURCE_NOTE）→ 配点の一覧（SCORE_KEYS の順に SCORE_WEIGHTS │ SCORE_ITEM_LABEL │ SCORE_ITEM_RULE）
+ *            → 「数字は配点です。合計100点。」＋SCORE_PAST_NOTE
+ *   process… h2 → <figure aria-label="判断プロセス点と結果の4マス">（本物の <table>・呼び名 QUADRANT_SUB だけの概念図。件数・丸・割合を
+ *            置かない＝LEGAL §2-2。「運」だけ 2px --ink の縁取り）→ figcaption に QUADRANT_NAME_NOTE → SCOPE_NOTE → 図の後に「運」の1文
+ *   review … h2 → <figure aria-label="記録に書けている項目の表示例（数字は架空）">（COMPLETENESS_LABEL の固定順の棒。数字は
+ *            home-text.ts の REVIEW_EXAMPLE_BARS＝架空・見本データから写さない）→ figcaption「24件書いた場合の表示例です。数字は架空です。」
  *   how    … h2「1件の記録が、3つの段で育つ。」→ <ol aria-label="このサイトの3つの段">（書く → くらべる → 振り返り＝ナビの NAV と同じ順。
  *            見出しは labelOf(href)・主張は hintOf(href)・番号の文字は出さない）。学ぶ節は {SHOW_LAB_9983 && ( の内側に残す（描画しない）
  *   AI の実例 … how の下 96px の独立区画（data-section="ai-examples"）。PICK_NOTE → AnswerCheckCard×2（実データ・3状態）→ NOTE_AI。
- *            見出しなし。点・4マスの札を付けない（LEGAL §2-3）。4マス（S-D2b・process）とは how を挟んで離す（§2-4）
+ *            見出しなし。点・4マスの札を付けない（LEGAL §2-3）。4マス（process）とは review と how を挟んで離す（§2-4）
  *   not    … h2「やらないこと。」→ 枠だけのカード3枚
  *   faq    … <dl> で全部見せる（<details> にしない＝R7）。Q4 は /privacy の文を一字も変えずに写し、/privacy へリンク
  *   start  … 光の玉（.startGlow の中は h2 だけ）→ 主ボタン → ログインの文 → 文字リンク
@@ -110,6 +124,15 @@ function signedWithWord(n: number): string {
   const w = signWord(n)
   return w ? `${formatSignedPercent(n)}（${w}）` : formatSignedPercent(n)
 }
+
+/**
+ * 4マスの段と列（上の段＝点が線以上・下の段＝線未満／左の列＝下で終えた・右の列＝上で終えた。lib/review/report/types.ts の QUADRANT_KEYS と同じ並び）。
+ * マスの読み上げ名は QUADRANT_AXIS_LABEL から組む（LEGAL 行46）。件数は持たない（呼び名だけの概念図＝LEGAL §2-2）
+ */
+const QUADRANT_ROWS = [
+  { axis: 'good', cells: [{ key: 'goodLoss', col: 'loss' }, { key: 'goodWin', col: 'win' }] },
+  { axis: 'rough', cells: [{ key: 'roughLoss', col: 'loss' }, { key: 'roughWin', col: 'win' }] },
+] as const
 
 /** 3段の小図（120×56・aria-hidden・--ink-2・角丸 2.5）。上がる線は描かない（R2）。SPEC §2-C how */
 function StageFigure({ kind }: { kind: 'write' | 'compare' | 'review' }) {
@@ -208,8 +231,122 @@ export default function Home() {
         </ul>
       </section>
 
-      {/* ── [S-D2b] memo → axes → process（4マス）→ review（棒）はここに入る（PLAN §2・LEGAL §3 行10〜24）。
-            点を使う節なので legal-compliance の判定の後。AI の実例とは how を挟んで離す（LEGAL §2-4） ── */}
+      {/* ── memo（判断メモの記入例・架空。点は scoreRecord の計算結果。赤ペン・手書きの数字なし＝LEGAL 行9〜13・論点6） ── */}
+      <section aria-labelledby="memo-heading" data-section="memo" className={s.section}>
+        <h2 id="memo-heading" className={s.h2}>{MEMO_H2_LINES[0]}<br />{MEMO_H2_LINES[1]}</h2>
+        <figure aria-label={MEMO_ARIA} className={`${s.card} ${s.memo} ${s.afterHead}`}>
+          <div className={s.memoHead}>
+            <p className={s.memoTitle}>{MEMO_TITLE}</p>
+            {/* 「架空の記入例」の札は図の内側・上端（LEGAL §2-6・§4） */}
+            <p className={s.badge}>{MEMO_BADGE}</p>
+          </div>
+          <dl className={s.memoList}>
+            {MEMO_ROWS.map(row => (
+              <div key={row.label} className={s.memoRow}>
+                <dt className={s.memoDt}>{row.label}</dt>
+                <dd className={s.memoDd}>
+                  <p className={s.memoValue}>{row.value}</p>
+                  {/* 規則の1行（項目名：N点のうちM点。scoreRecord の結果と SCORE_ITEM_RULE から。--ink-2・赤なし） */}
+                  {row.rules.map(rule => (
+                    <p key={rule} className={s.memoRule}>{rule}</p>
+                  ))}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className={s.memoFoot}>
+            <p className={s.scoreLine}>
+              <span className={s.scoreLabel}>{SCORE_TITLE}</span>
+              <span className={`${s.bigNum} ${s.scoreNum}`}>{MEMO_SCORE.total}</span>
+              <span className={s.scoreOf}>/ {SCORE_FULL}</span>
+            </p>
+            {/* 点の直下・同じ図の中に SCOPE_NOTE →「記入例の会社は架空です。」（一字も変えない・畳まない・15px・--ink-2） */}
+            <p className={s.figNote}>{SCOPE_NOTE}</p>
+            <p className={s.figNote}>{MEMO_FICTION_NOTE}</p>
+          </div>
+        </figure>
+      </section>
+
+      {/* ── axes（配点の一覧。数・名・規則は lib/review/report の定数＝LEGAL 行14〜17） ── */}
+      <section aria-labelledby="axes-heading" data-section="axes" className={s.section}>
+        <h2 id="axes-heading" className={s.h2}>{AXES_H2}</h2>
+        <p className={s.lead}>{SCORE_SOURCE_NOTE}</p>
+        <ul role="list" className={`${s.card} ${s.axes} ${s.afterLead}`}>
+          {SCORE_KEYS.map(key => (
+            <li key={key} className={s.axis}>
+              <span className={`${s.bigNum} ${s.axisWeight}`}>{SCORE_WEIGHTS[key]}</span>
+              <span className={s.axisName}>{SCORE_ITEM_LABEL[key]}</span>
+              <span className={s.axisRule}>{SCORE_ITEM_RULE[key]}</span>
+            </li>
+          ))}
+        </ul>
+        {/* 一覧の直下・地の上（LEGAL §4） */}
+        <p className={s.axesNote}>{AXES_TOTAL_NOTE}{SCORE_PAST_NOTE}</p>
+      </section>
+
+      {/* ── process（4マス。呼び名だけの概念図。件数・丸・割合を置かない＝LEGAL §2-2。光の玉なし。
+            AI の実例とは review と how を挟んで離す＝§2-4） ── */}
+      <section aria-labelledby="process-heading" data-section="process" className={s.section}>
+        <h2 id="process-heading" className={s.h2}>{PROCESS_H2_LINES[0]}<br />{PROCESS_H2_LINES[1]}</h2>
+        <figure aria-label={PROCESS_ARIA} className={`${s.quad} ${s.afterHead}`}>
+          {/* 本物の <table>。見た目は thead / tbody を2列の格子にし、行見出しは全幅の横書きの行（390px でも 2×2 のまま）。
+              display: grid / contents で表の扱いが落ちるブラウザ向けに role を明示し、マスと見出しの対応は位置に頼らず id と headers で結ぶ */}
+          <table role="table" className={s.quadTable}>
+            <thead role="rowgroup" className={s.quadGrid}>
+              <tr role="row" className={s.quadTr}>
+                {/* 左上の空きマス。列の数をそろえるために読み上げの木には残し、場所は取らない（display: none にしない） */}
+                <td role="cell" className={s.quadCorner} />
+                <th role="columnheader" scope="col" id="quad-col-loss" className={s.quadCol}>{QUADRANT_AXIS_LABEL.loss}</th>
+                <th role="columnheader" scope="col" id="quad-col-win" className={s.quadCol}>{QUADRANT_AXIS_LABEL.win}</th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup" className={`${s.quadGrid} ${s.quadBody}`}>
+              {QUADRANT_ROWS.map(row => (
+                <tr key={row.axis} role="row" className={s.quadTr}>
+                  <th role="rowheader" scope="row" id={`quad-row-${row.axis}`} className={s.quadRow}>{QUADRANT_AXIS_LABEL[row.axis]}</th>
+                  {row.cells.map(cell => (
+                    <td
+                      key={cell.key}
+                      role="cell"
+                      headers={`quad-row-${row.axis} quad-col-${cell.col}`}
+                      aria-label={`${QUADRANT_AXIS_LABEL[row.axis]}・${QUADRANT_AXIS_LABEL[cell.col]}：${QUADRANT_SUB[cell.key]}`}
+                      className={cell.key === QUADRANT_EMPHASIS ? `${s.quadCell} ${s.quadLuck}` : s.quadCell}
+                    >
+                      {QUADRANT_SUB[cell.key]}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {/* 4マスの直下・同じ図の中に、呼び名の断り → SCOPE_NOTE（/review と同じ定数・一字も変えない・「運」の1文より前） */}
+          <figcaption className={s.quadCaption}>
+            <p className={s.figNote}>{QUADRANT_NAME_NOTE}</p>
+            <p className={s.figNote}>{SCOPE_NOTE}</p>
+          </figcaption>
+        </figure>
+        <p className={s.processLine}>{PROCESS_LUCK_LINE}</p>
+      </section>
+
+      {/* ── review（書けている項目の棒・表示例。数字は home-text.ts の架空の定数。棒は飾りで、値は文字が正） ── */}
+      <section aria-labelledby="bars-heading" data-section="review" className={s.section}>
+        <h2 id="bars-heading" className={s.h2}>{REVIEW_H2_LINES[0]}<br />{REVIEW_H2_LINES[1]}</h2>
+        <figure aria-label={REVIEW_ARIA} className={`${s.bars} ${s.afterHead}`}>
+          <ul role="list" className={s.barList}>
+            {REVIEW_EXAMPLE_BARS.map(bar => (
+              <li key={bar.key} className={bar.key === REVIEW_EXAMPLE_WEAKEST ? `${s.barRow} ${s.barWeak}` : s.barRow}>
+                <span className={s.barLabel}>{COMPLETENESS_LABEL[bar.key]}</span>
+                <span className={s.barTrack} aria-hidden="true">
+                  <span className={s.barFill} style={{ width: `${(bar.written / bar.total) * 100}%` }} />
+                </span>
+                <span className={s.barValue}>{ofText(bar.total, bar.written)}</span>
+              </li>
+            ))}
+          </ul>
+          {/* 表示例・架空の明記（図の直下・畳まない） */}
+          <figcaption className={s.barCaption}>{REVIEW_CAPTION}</figcaption>
+        </figure>
+      </section>
 
       {/* ── how（3段＝ナビの NAV と同じ順。順序は要素で持ち、番号の文字は出さない） ───── */}
       <section aria-labelledby="how-heading" data-section="how" className={s.section}>
@@ -267,7 +404,7 @@ export default function Home() {
       </section>
 
       {/* ── AI の実例（実データ2件・how の下 96px の独立区画・見出しなし・点や4マスの札を付けない。
-            4マス（S-D2b の process）とは how を挟んで離す＝LEGAL §2-4） ── */}
+            4マス（process）とは review と how を挟んで離す＝LEGAL §2-4） ── */}
       <div data-section="ai-examples" className={s.aiExamples}>
         <p className="max-w-[42rem] text-small text-ink-2">{PICK_NOTE}</p>
         {/* 候補が無ければカードは出さない（AnswerCheckCard が null を返す）。架空で埋めない */}

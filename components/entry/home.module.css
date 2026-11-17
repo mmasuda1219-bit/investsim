@@ -107,7 +107,7 @@
 }
 /* 見出しの直後の中身（リード無し） */
 .afterHead { margin-top: var(--after-head); }
-/* リードの直後の中身（.lead と .afterLead は S-D2a では使う節が無い。S-D2b の axes「h2 → リード（SCORE_SOURCE_NOTE）→ 一覧」が使う） */
+/* リードの直後の中身（axes「h2 → リード（SCORE_SOURCE_NOTE）→ 一覧」が使う） */
 .afterLead { margin-top: var(--after-lead); }
 .card {
   box-sizing: border-box;
@@ -328,6 +328,330 @@
   padding: 0 0 var(--sec-pad);
 }
 .whoList { max-width: 1040px; }
+
+/* ── 点を使う4つの節（S-D2b・2026-11-17。SPEC §2-C memo／axes／process／review・LEGAL §2・§4） ──
+ * 図（<figure>）は既定の余白を消して中央に置く。図の中の法務の注記（.figNote）は 15px・--ink-2・畳まない・薄めない。
+ * 大きな数字（.bigNum）は 700・tabular-nums・−0.02em。赤（--danger）は使わない（入力の誤り専用＝Q5）。光の玉・グラデーションなし。 */
+.bigNum {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.figNote {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+/* memo（判断メモの記入例・架空。max 680px・カード・padding 24 → 40） */
+.memo {
+  max-width: 680px;
+  margin-left: auto;
+  margin-right: auto;
+  margin-bottom: 0;
+  padding: 24px;
+}
+@media (min-width: 768px) {
+  .memo { padding: 40px; }
+}
+.memoHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.memoTitle {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--ink);
+}
+/* 札「架空の記入例」（14px・--ink-2・1px --border・角丸 6） */
+.badge {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.memoList { margin: 24px 0 0; }
+.memoRow + .memoRow { margin-top: 20px; }
+.memoDt {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.memoDd { margin: 4px 0 0; }
+/* 640px 以上は dt を 96px の列に */
+@media (min-width: 640px) {
+  .memoRow {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    column-gap: 16px;
+  }
+  .memoDt { padding-top: 4px; }
+  .memoDd { margin: 0; }
+}
+.memoValue {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.7;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+/* 規則の1行（14/1.6・--ink-2。赤なし） */
+.memoRule {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.memoRule + .memoRule { margin-top: 2px; }
+/* 下段（点）。上に 1px --border・上余白 24 */
+.memoFoot {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+.scoreLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  margin: 0 0 16px;
+}
+.scoreLabel {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.scoreNum {
+  font-size: 48px;
+  line-height: 1.1;
+}
+.scoreOf {
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* axes（配点の一覧。1枚のカードを行に分ける。max 880px） */
+.axes {
+  max-width: 880px;
+  margin-left: auto;
+  margin-right: auto;
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  list-style: none;
+}
+.axis {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: baseline;
+  row-gap: 4px;
+  padding: 20px 0;
+}
+.axis + .axis { border-top: 1px solid var(--border); }
+.axisWeight {
+  font-size: 40px;
+  line-height: 1.1;
+}
+.axisName {
+  font-size: 18px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--ink);
+}
+.axisRule {
+  grid-column: 1 / -1;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+@media (min-width: 640px) {
+  .axis { grid-template-columns: 72px 200px minmax(0, 1fr); }
+  .axisRule { grid-column: auto; }
+}
+/* 一覧の直下（地の上）: 「数字は配点です。合計100点。」＋SCORE_PAST_NOTE */
+.axesNote {
+  max-width: 880px;
+  margin: 16px auto 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  text-align: left;
+  text-wrap: pretty;
+}
+
+/* process（4マス。本物の <table> を2列の格子に。max 720px・光の玉なし・件数や丸を置かない） */
+.quad {
+  max-width: 720px;
+  margin-left: auto;
+  margin-right: auto;
+  margin-bottom: 0;
+  text-align: left;
+}
+.quadTable {
+  position: relative;
+  display: block;
+  width: 100%;
+  border-spacing: 0;
+}
+.quadGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.quadBody { margin-top: 4px; }
+.quadTr { display: contents; }
+/* 左上の空きマスは見せないが、読み上げの木には残す（display: none にすると列見出しが1つずれる）。場所は取らない */
+.quadCorner {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.quadCol {
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 400;
+  color: var(--ink-2);
+  text-align: center;
+}
+/* 行見出しは全幅の横書きの行（390px でも 2×2 のまま） */
+.quadRow {
+  grid-column: 1 / -1;
+  padding: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 400;
+  color: var(--ink-2);
+  text-align: left;
+}
+.quadCell {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 96px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--card);
+  font-size: clamp(20px, 1vw + 16px, 28px);
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: center;
+}
+@media (min-width: 1024px) {
+  .quadCell { min-height: 128px; }
+}
+/* 「運」だけ 2px --ink の縁取り（/review の LuckQuadrant と同じ強さ。塗り・グラデーション・太さの差は付けない） */
+.quadLuck { border: 2px solid var(--ink); }
+.quadCaption { margin-top: 20px; }
+.quadCaption .figNote:first-child { margin-top: 0; }
+/* 図の後 32px の1文（18px・768 以上 20px・--ink-2） */
+.processLine {
+  max-width: 30em;
+  margin: 32px auto 0;
+  font-size: 18px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  text-wrap: balance;
+}
+@media (min-width: 768px) {
+  .processLine { font-size: 20px; }
+}
+
+/* review（書けている項目の棒・表示例。max 640px・地の上・動きなし） */
+.bars {
+  max-width: 640px;
+  margin-left: auto;
+  margin-right: auto;
+  margin-bottom: 0;
+  text-align: left;
+}
+.barList {
+  display: grid;
+  row-gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* 640px 未満: 1行目にラベル（左）と値（右）・2行目に棒 */
+.barRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-areas: 'label value' 'bar bar';
+  column-gap: 16px;
+  row-gap: 8px;
+  align-items: center;
+}
+@media (min-width: 640px) {
+  .barRow {
+    grid-template-columns: 120px minmax(0, 1fr) max-content;
+    grid-template-areas: 'label bar value';
+  }
+}
+.barLabel {
+  grid-area: label;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.barValue {
+  grid-area: value;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* 棒は飾り（aria-hidden。値は文字が正）。下地 --surface＋内側 1px --border・塗り --ink。この下地の上に文字は置かない */
+.barTrack {
+  grid-area: bar;
+  box-sizing: border-box;
+  display: block;
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+}
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+}
+/* いちばん書けていない項目: ラベルと値を --warning-ink・600（赤は使わない。棒の色は変えない） */
+.barWeak .barLabel,
+.barWeak .barValue {
+  font-weight: 600;
+  color: var(--warning-ink);
+}
+.barCaption {
+  margin-top: 24px;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
 
 /* ── how（3段の <ol>・番号なし） ─────────────────────────────────────────── */
 .stages { max-width: 1104px; }

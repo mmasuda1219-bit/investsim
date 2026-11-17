@@ -1,8 +1,10 @@
 import { MIN_ELAPSED_BUSINESS_DAYS } from '@/lib/entry/answer-examples'
 import { MIN_RECORDS } from '@/lib/review/patterns'
 import { MIN_RECORDS_FOR_TENDENCY } from '@/lib/review/report/aggregate'
-import { PROCESS_THRESHOLD } from '@/lib/review/report/score'
-import { fieldsFor } from '@/lib/trade/reason'
+import { PROCESS_THRESHOLD, SCORE_WEIGHTS, scoreRecord } from '@/lib/review/report/score'
+import { QUADRANT_EMPHASIS, QUADRANT_SUB, SCORE_ITEM_LABEL, SCORE_ITEM_RULE } from '@/lib/review/report/text'
+import { SCORE_KEYS, type CompletenessKey, type ScoreKey } from '@/lib/review/report/types'
+import { composeFrom, fieldsFor } from '@/lib/trade/reason'
 
 /**
  * ホーム（app/(night)/page.tsx）の文言の唯一の置き場（S-D2a・2026-11-16。PLAN §3・LEGAL §3 の行ごとの判定が正）。
@@ -15,13 +17,14 @@ import { fieldsFor } from '@/lib/trade/reason'
  *    QUADRANT_NAME_NOTE（lib/review/report/text.ts）は、使う側が元の定数を import する（二重管理で片方だけ変わるのを防ぐ）
  *  - 数（営業日・回数・件数・点の線）は定数から組み立てる。直書きしない（MIN_ELAPSED_BUSINESS_DAYS・MIN_RECORDS・
  *    MIN_RECORDS_FOR_TENDENCY・PROCESS_THRESHOLD。「問いは3つ」の 3 と欄の名も lib/trade/reason.ts の fieldsFor('buy') から）
- *  - 見本データ（scripts/fixtures/review-report-seed.ts・SEED-FIXTURE）をここから import しない（LEGAL §2-1）。表示例の数字は
- *    S-D2b でここに別定数として置く
+ *  - 見本データ（SEED-FIXTURE の見本ファイル）をここから import しない（LEGAL §2-1）。表示例の数字は
+ *    ここの別定数（REVIEW_EXAMPLE_TOTAL・REVIEW_EXAMPLE_BARS）で、seed や /dev の画面から写していない
  *  - 書かない語（LEGAL §2-5・PLAN 決定4・5・DESIGN §7）: 判断の質／良い判断／雑な判断／勝った／負けた／添削／運と実力の切り分け／
  *    このまま続けたら／過去の似た場面では／無料／料金／有料／準備中／まだ／見送り／逆のシナリオ／点数／評価／見本／お手本
  *  - 'use client' は付けない。components/SiteNav.tsx（'use client'）の labelOf / hintOf もここでは呼ばない（段の呼び名は page.tsx が路から引く）
  *
- * 点を使う節（memo・axes・process・review）の文言は S-D2b で足す（LEGAL §3 の行 10〜24・45〜47）。
+ * 点を使う節（memo・axes・process・review）の文言は S-D2b（2026-11-17）で足した（LEGAL §3 の行 9〜24・45〜47。このファイルの
+ * how の上）。点・配点・項目名・4マスの呼び名は lib/review/report の定数から引き、記入例の点は scoreRecord で計算する（数字を手で書かない）。
  */
 
 // ── hero（LEGAL 行3・4・5） ──────────────────────────────────────────────────
@@ -44,6 +47,98 @@ export const WHO_ITEMS = [
   // 行8 △軽: 見出しに「売買で」を足して有利誤認の芽を摘む
   { title: '売買で実際のお金は動きません', body: '仮想資金で売買を記録します。過去に実際に買った株を、あとから記録することもできます。' },
 ] as const
+
+// ── memo（判断メモの記入例・架空。LEGAL 行9〜13・45・論点6） ────────────────────
+/** h2 の2行（行9 ○） */
+export const MEMO_H2_LINES = ['答えは出さない。', '書いたことを、残す。'] as const
+/** 図の aria-label（行45 △。「架空」を入れる＝§2-6） */
+export const MEMO_ARIA = '判断メモの記入例（架空）'
+/** 図の上端の左（カードの呼び名）と、右の札（§4 必須の表記・図の内側） */
+export const MEMO_TITLE = '判断メモ'
+export const MEMO_BADGE = '架空の記入例'
+/** 銘柄の欄。社名の横に毎回「（架空）」。証券コード・株価・買値・株数・日付は書かない（論点6） */
+export const MEMO_COMPANY_LABEL = '銘柄'
+export const MEMO_COMPANY = 'ハヤマ製菓（架空）'
+/**
+ * 記入例の3つの欄（鍵は lib/trade/reason.ts の fieldsFor('buy') の key）。
+ * 【降りる条件】は /trade で必須なので空欄にせず「数字の無い文」（配点の途中の点になる例）。満点にしない（論点6・行10・12）。
+ * 実在の商品名・指数・株価・日付・禁止語（FORBIDDEN_IN_OUTPUT）を入れない。scripts/check-entry.ts が見る。
+ */
+export const MEMO_PARTS = {
+  thesis: '主力の焼き菓子の売上が前の期より8%増えたので、事業が伸びていると見た。値上げのあとも販売数量は落ちていない。',
+  catalyst: '次の決算で、販売数量が前の期を上回るかどうか。',
+  exit: '売上の伸びが止まったら、考え直す。',
+} as const
+/** /trade が保存するのと同じ形（見出し付きの文）に組む。点はこの文だけから付く */
+export const MEMO_ENTRY_REASON = composeFrom(fieldsFor('buy'), MEMO_PARTS)
+/** 記入例の点（scoreRecord の計算結果。手で書いた数字ではない）。source は practice＝【注目】の欄がある /trade の記録 */
+export const MEMO_SCORE = scoreRecord({ id: 'home-memo-example', seq: 1, source: 'practice', entryAt: 0, entryReason: MEMO_ENTRY_REASON })
+/** 満点（配点の合計）。「/ 100」と「合計100点」はここから */
+export const SCORE_FULL = SCORE_KEYS.reduce((sum, key) => sum + SCORE_WEIGHTS[key], 0)
+/** どの欄の下に、どの項目の点を置くか（予定の期間は【降りる条件】→【見立て】の順に読むので【降りる条件】の下） */
+const MEMO_FIELD_SCORE_KEYS: Readonly<Record<string, readonly ScoreKey[]>> = {
+  thesis: ['specificity', 'materialBreadth'],
+  catalyst: ['catalyst'],
+  exit: ['exitRule', 'plannedHold'],
+}
+/**
+ * 各欄の下の規則の1行（行11 ○「SCORE_ITEM_RULE から導く」。赤ペン・「書きましょう」にしない＝事実だけ）。
+ * 「項目名：N点のうちM点（当てはまった規則の句）」。句は SCORE_ITEM_RULE を「。」で分け、「＝M」で終わるものを写す（無ければ句なし）。
+ */
+export function memoRuleLine(key: ScoreKey): string | null {
+  const it = MEMO_SCORE.items.find(i => i.key === key)
+  // 項目が結果に無ければ、その行を出さない（ページを落とさない。行が欠けたことは scripts/check-entry.ts が「5項目を1回ずつ」で見つける）
+  if (!it) return null
+  const clause = SCORE_ITEM_RULE[key].split('。').map(p => p.trim()).find(p => p.endsWith(`＝${it.earned}`))
+  const points = `${SCORE_ITEM_LABEL[key]}：${it.max}点のうち${it.earned}点`
+  return clause ? `${points}（${clause.slice(0, clause.lastIndexOf('＝'))}）` : points
+}
+/** 図の行（銘柄＋ /trade の3つの問い。欄の名は reason.ts の label） */
+export const MEMO_ROWS: readonly { label: string; value: string; rules: readonly string[] }[] = [
+  { label: MEMO_COMPANY_LABEL, value: MEMO_COMPANY, rules: [] },
+  ...fieldsFor('buy').map(f => ({
+    label: f.label,
+    value: (MEMO_PARTS as Readonly<Record<string, string>>)[f.key] ?? '',
+    rules: (MEMO_FIELD_SCORE_KEYS[f.key] ?? []).map(memoRuleLine).filter((line): line is string => line !== null),
+  })),
+]
+/** 点の直下（SCOPE_NOTE の次。行13 ○・§4） */
+export const MEMO_FICTION_NOTE = '記入例の会社は架空です。'
+
+// ── axes（配点の一覧。LEGAL 行14〜17） ───────────────────────────────────────
+/** h2（行14 ○）。リードは SCORE_SOURCE_NOTE（行15 の提案を採用。page.tsx が import） */
+export const AXES_H2 = '点が付く、5つのこと。'
+/** 一覧の直下（行17 ○）。続けて SCORE_PAST_NOTE（page.tsx が import） */
+export const AXES_TOTAL_NOTE = `数字は配点です。合計${SCORE_FULL}点。`
+
+// ── process（4マス。LEGAL 行18〜21・46・論点3） ──────────────────────────────
+/** h2 の2行（行18 ○） */
+export const PROCESS_H2_LINES = ['結果と、', '書いた過程は別もの。'] as const
+/** 図の aria-label（行46 △） */
+export const PROCESS_ARIA = '判断プロセス点と結果の4マス'
+/** 図の後の1文（行21 △の代案。位置に頼る言い方「右下の」をやめた）。呼び名は QUADRANT_SUB、点の線は PROCESS_THRESHOLD から */
+export const PROCESS_LUCK_LINE = `「${QUADRANT_SUB[QUADRANT_EMPHASIS]}」は、${PROCESS_THRESHOLD}点未満で、買った値より上で終えた記録に付けた呼び名です。`
+
+// ── review（書けている項目の棒・表示例。LEGAL 行22〜24・47） ─────────────────
+/** h2 の2行（行22 ○） */
+export const REVIEW_H2_LINES = ['続けると、', '書けていない欄が見える。'] as const
+/** 図の aria-label（行47 △） */
+export const REVIEW_ARIA = '記録に書けている項目の表示例（数字は架空）'
+/**
+ * 表示例の数字（架空）。**LEGAL 行23 で通した手本の数。/dev の画面の数とは別**（SEED-FIXTURE の見本ファイル・/dev の画面から import も転写もしていない＝§2-1）。
+ * 分母は4項目とも同じ（【注目】の分母を変えていないので COMPLETENESS_CATALYST_NOTE は要らない＝行23）。並びは COMPLETENESS_KEYS の固定順。
+ */
+export const REVIEW_EXAMPLE_TOTAL = 24
+export const REVIEW_EXAMPLE_BARS: readonly { key: CompletenessKey; total: number; written: number }[] = [
+  { key: 'thesis', total: REVIEW_EXAMPLE_TOTAL, written: 24 },
+  { key: 'plannedHold', total: REVIEW_EXAMPLE_TOTAL, written: 7 },
+  { key: 'exitRule', total: REVIEW_EXAMPLE_TOTAL, written: 21 },
+  { key: 'catalyst', total: REVIEW_EXAMPLE_TOTAL, written: 15 },
+]
+/** いちばん書けていない項目（割合が最も低い・同じなら固定順で先。/review の CompletenessBars と同じ選び方）。文字を --warning-ink にする */
+export const REVIEW_EXAMPLE_WEAKEST: CompletenessKey = REVIEW_EXAMPLE_BARS.reduce((w, b) => (b.written / b.total < w.written / w.total ? b : w)).key
+/** figcaption（行24 ○・決定7） */
+export const REVIEW_CAPTION = `${REVIEW_EXAMPLE_TOTAL}件書いた場合の表示例です。数字は架空です。`
 
 // ── how（3段。LEGAL 行25〜29） ───────────────────────────────────────────────
 /** h2 の2行（行25 ○） */
