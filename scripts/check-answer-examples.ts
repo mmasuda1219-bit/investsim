@@ -145,10 +145,11 @@ const page = stripComments(read('app/(night)/page.tsx'))
 const PICK_NOTE = '判断日が古い順に、値上がりした例と値下がりした例を1件ずつ。成績のよい判断を選んでいるのではありません。'
 check('page: 選び方の1文が一字違わずある', page.includes(PICK_NOTE))
 check('page: 選び方の1文は small・--ink-2 の <p>（畳まない・caption にしない）', /<p className="max-w-\[42rem\] text-small text-ink-2">\{PICK_NOTE\}<\/p>/.test(page) && page.includes(`const PICK_NOTE = '${PICK_NOTE}'`))
-check('page: 20営業日の数は MIN_ELAPSED_BUSINESS_DAYS から（画面の文言と選び方の出所が同じ）', page.includes("import { MIN_ELAPSED_BUSINESS_DAYS } from '@/lib/entry/answer-examples'") && page.includes('${MIN_ELAPSED_BUSINESS_DAYS}営業日ほど経つと') && !/20営業日/.test(page))
+check('page: 20営業日の数は MIN_ELAPSED_BUSINESS_DAYS から（画面の文言と選び方の出所が同じ。文言は lib/entry/home-text.ts）', page.includes("import { MIN_ELAPSED_BUSINESS_DAYS } from '@/lib/entry/answer-examples'") && stripComments(read('lib/entry/home-text.ts')).includes('${MIN_ELAPSED_BUSINESS_DAYS}営業日ほど経つと') && !/20営業日/.test(page))
 check('page: 実例は up と down を1件ずつ AnswerCheckCard に渡す', page.includes('<AnswerCheckCard example={examples.up} kind="up" />') && page.includes('<AnswerCheckCard example={examples.down} kind="down" />'))
 check('page: 選び方を画面で作り直していない（sort・filter で判断を選ぶコードが無い。選ぶのは API 側の純関数）', !/\.sort\(|\.filter\(/.test(page))
-check('page: ヒーローと 02 の1件は「2件のうち判断日が古い方」（成績で選ばない）', page.includes('examples.up.decidedAt < examples.down.decidedAt') && !/changePct\s*[<>]/.test(page))
+// S-D2a（2026-11-16）: ホームは2件をそのまま並べるだけ（くらべる節の「古い方1件」の断片は置かない）。成績（changePct）で選ぶコードが無いことだけ見る
+check('page: 成績（changePct の比較）で選ばない・2件は up / down をそのまま並べる', !/changePct\s*[<>]/.test(page) && !page.includes('examples.up.decidedAt < examples.down.decidedAt'))
 
 console.log('■ E. カード（components/AnswerCheckCard.tsx）')
 const cardRaw = read('components/AnswerCheckCard.tsx')

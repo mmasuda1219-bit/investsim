@@ -3,7 +3,7 @@
 //
 // 見るもの（番号は designer の案のまま）:
 //  1. 規則を当てた画面（APPLIED）の <h2 は class が text-h2 text-ink で始まる。text-small／text-caption／text-muted を含まない
-//  2. <h1 は text-h1 text-ink（トップのヒーローだけ L2 の段階 s.h1＝27px/500。h2 も s.h2＝28px/500）。1つの画面の状態（return ( … ) のまとまり）に1つまで
+//  2. <h1 は text-h1 text-ink（トップのヒーローだけ home.module.css の段階 s.h1＝clamp 36〜96px/700・S-D2a 2026-11-16。h2 も s.h2＝clamp 28〜64px/700）。1つの画面の状態（return ( … ) のまとまり）に1つまで
 //  3. font-bold／font-extrabold が 0 件。見出し（<h1〜<h3）の class に素の Tailwind のサイズ（text-2xl／text-xl／text-lg／text-base／text-sm／text-xs）が無い
 //  4. 法務が要求する注記の下限を守る（＝弱めていない）: Disclaimer.tsx は text-small text-ink-2 固定（caption／muted を含まない）。
 //     DISTRIBUTION_NOTE・基準率の各項目の直下の行・PriceSincePanel の figcaption・PrimarySources の「取得 …・リンク先は当社と関係がありません。」は
@@ -125,9 +125,10 @@ const HERO = 'app/(night)/page.tsx'
 const STAGE_LABELS = ['学ぶ', 'くらべる', '書く', '振り返り', 'AIの判断']
 const RAW_SIZE = /(?:^|\s)text-(?:2xl|xl|lg|base|sm|xs)(?:\s|$)/
 /**
- * ホーム（HERO）だけ別の期待値（L2・2026-10-14・DECISIONS.md 同日「ホーム（L2）は design-taste-frontend スキルの規則を優先する」）。
+ * ホーム（HERO）だけ別の期待値（L2・2026-10-14 → S-D2a・2026-11-16 黒の地・DESIGN.md §10-00）。
  * ホームの見出しは globals.css の段階（text-display 52/900・text-h2 20/600）ではなく、components/entry/home.module.css の
- * `.h1`（27px/500/1.25・どの幅でも大きくしない）と `.h2`（28px/500）。className はモジュール参照（{s.h2} / {`${s.h1} …`}）になる。
+ * `.h1`（clamp(36px, 6.4vw + 11px, 96px)/700）と `.h2`（clamp(28px, 4.2vw + 12px, 64px)/700。start の h2 は `${s.h2} ${s.h2Start}`）。
+ * className はモジュール参照（{s.h2} / {`${s.h1} …`}）になる。
  * 他の画面の期待（text-h1 text-ink／text-h2 text-ink）は変えない。
  */
 const HOME_H1 = /^\$\{s\.h1\}/
@@ -143,14 +144,14 @@ for (const [f, src] of applied) {
   if (h2s.length === 0) continue
   const okClass = (c: string) => (f === HERO ? HOME_H2.test(c) : c.startsWith('text-h2 text-ink'))
   const bad = h2s.filter(h => !h.className || !okClass(h.className) || /text-small|text-caption|text-muted/.test(h.className))
-  check(`${f}: h2 ${h2s.length}件すべて ${f === HERO ? 's.h2（ホームの段階 28px/500）' : 'text-h2 text-ink'}`, bad.length === 0, bad.map(h => h.tag).join(' / '))
+  check(`${f}: h2 ${h2s.length}件すべて ${f === HERO ? 's.h2（ホームの段階 clamp 28〜64px/700）' : 'text-h2 text-ink'}`, bad.length === 0, bad.map(h => h.tag).join(' / '))
 }
 
 console.log('■ 2. <h1 は text-h1 text-ink（トップのヒーローだけ text-display）・1つの画面の状態に1つまで')
 for (const [f, src] of applied) {
   const h1s = headings(src).filter(h => h.level === 1)
   if (h1s.length === 0) continue
-  const want = f === HERO ? 's.h1（ホームの段階 27px/500・2行）' : 'text-h1 text-ink'
+  const want = f === HERO ? 's.h1（ホームの段階 clamp 36〜96px/700・2行）' : 'text-h1 text-ink'
   const okClass = (c: string) => (f === HERO ? HOME_H1.test(c) : c.startsWith('text-h1 text-ink'))
   const bad = h1s.filter(h => !h.className || !okClass(h.className) || /font-bold|text-small|text-caption|text-muted|text-display/.test(h.className))
   check(`${f}: h1 ${h1s.length}件すべて ${want}`, bad.length === 0, bad.map(h => h.tag).join(' / '))

@@ -1,184 +1,294 @@
-/* ホーム（app/(night)/page.tsx）だけの見た目。Steep の様式で作る investsim 版（2026-10-25・DECISIONS.md 同日）。
+/* ホーム（app/(night)/page.tsx）だけの見た目。黒の地・オーナーの手本（docs/design/home-2026-11-14/Main.dc.html）で作り直した
+ * S-D2a 版（2026-11-16・DECISIONS.md 2026-11-14。正は同フォルダの SPEC.md §2-B・§2-C・§2-F）。
+ * それまでの正（Steep の様式・2026-10-25）から替えた。
  *
- * それまでの正（L2「静かな楽器」quiet-instrument・2026-10-14）から替えた。替えたもの: 見出しの書体と大きさ
- * （h1・h2 だけ明朝 'Noto Serif JP Variable'。h1 28/44/52px・h2 26/36px）・角丸（面 16・ボタン 12）・
- * 影（ヒーローの実演パネルの1か所だけ。page.tsx が shadow-float クラスで付ける。--shadow-float は @theme inline の
- * 生値で :root に無いので、この CSS に var(--shadow-float) を書いても効かない）・本文の行間 1.8・スクロールの入場の撤去・
- * 「書く」節だけの淡い青緑の面（--wash）。
- * 残したもの: 1px の線・枠・グラデーション・すりガラス・番号・小さな上書きラベルを使わない（data-ui の内側を除く）・
- * 13px 未満を作らない・色はトークンだけ。
+ * ここに置く理由: globals.css の :root（22 トークン）と @theme inline には触らず、ホーム専用の寸法・字の段階・光の玉は
+ * この CSS モジュールの .page の局所変数だけで持つ。色は var(--…) から取る。**生の色の値はここでは光の玉の2色
+ * （--orb-indigo・--orb-cyan）だけ**（SPEC §2-B。rgb(var(--orb-…) / α) の形でしか使わない）。
  *
- * ここに置く理由: globals.css の `:root`（22個）と @theme inline には触らず、ホーム専用の寸法・段階・面は
- * この CSS モジュールの .page の局所変数だけで持つ（全体の規則をホームの都合で動かさない）。色は必ず var(--…) から取る。
- * 明朝の読み込みは app/(night)/layout.tsx の import 1行だけ（app/layout.tsx には足さない＝他の画面は通信しない）。
+ * 光の玉（SPEC §2-B）: hero（藍＋1024px 以上で水色）と start（1つ）だけ。見出し（h1 / h2）を包む要素（.heroGlow / .startGlow）の
+ * 疑似要素として描き、下端＝見出しの下端なので、支えの1文・1円の行・ボタン・注記・<Disclaimer> が玉の上に乗ることは仕組みとして
+ * 起きない（LEGAL 論点7・R5）。filter: blur() は使わず多段の radial-gradient（文字の比が計算できる・性能）。濃さの上限は
+ * 藍 .50／水色 .20（芯の上で --ink が 4.5 以上。scripts/check-entry.ts が計算）。静止（infinite なし）・入場なし。
  *
- * 配置: 1200px 未満は1列（文の軸 --anchor から）。1200px 以上はヒーローが「左に文 620px・右に実演パネル 440px」、
- * 4段の各節が「左に文 440px・右に断片 600px まで」。文は常に左（交互にしない）。<main> は max-w-6xl（1152px）・px-6 なので
- * 内側は 1104px＝620 + 44 + 440。
+ * 面: カードは透けない --card＋1px --border（黒の地では面と地の差 1.10 で線が境目を担う）。すりガラス（backdrop-filter）なし。
+ * 角丸は3種類（カード 20px・札と入力欄 6px・ボタン 999px）。見出しは中央そろえ（ホームだけ）。カード内と faq は左そろえ。
+ * 字: 太さ 400／600／700 だけ。13px 未満を作らない。opacity は 0 と 1 だけ（入場の始点・終点）。word-break: keep-all なし。
+ * 動き: 入場（rise）は h1 だけ。スクロールで後から現れる演出なし。prefers-reduced-motion: reduce では動かさない。
  *
- * 面の分け方: 線ではなく調子の段差。地（--bg）／--panel（地を 5% 沈めた**不透明**の面）／--wash（白に青緑 12%）の3段。
- * --surface は半透明の膜なので注記を載せる面に使わない（DESIGN.md §4-2 R11）。全幅の帯は作らない。
- *
- * 製品の断片（根に data-ui）の内側だけは製品自身の作法（1px の枠・小さい角丸）が許される。
- * その規則は必ず `.ui[data-ui] …` で始まるセレクタに書く（lint.mjs が `data-ui` を含むセレクタだけを除外するため）。
- *
- * 動きは最初の1画面の入場（rise・ヒーローの4つ）だけ。transform と opacity だけ。`prefers-reduced-motion: reduce` では動かさない。
+ * 旧部品（components/entry/fragments.tsx・DemoPanel.tsx）はこのモジュールの旧クラス（.ui[data-ui] …）を参照しているが、
+ * S-D2a からホームは import していない（部品は消さず残す。旧クラスはここに持ち越さない）。
  */
 
 .page {
-  --nav: 49px;        /* components/SiteNav.tsx の <header>: py-2.5 ×2 + h-7 + 1px */
-  --main-pt: 20px;    /* app/layout.tsx の <main> の py-5 */
-  --anchor: 0px;      /* 文の軸（<main> の内側での左の位置） */
-  --peek: 120px;      /* ヒーローの実演パネルが最初の1画面に覗く高さ（スマホ 120px・タブレット 90px。1200px 以上は2列なので使わない） */
-  --bottom-nav: 56px; /* スマホの下部ナビ（SiteNav.tsx の BottomNav h-14）。パソコンでは 0 */
-  --font-display: 'Noto Serif JP Variable', serif; /* h1・h2 だけ（明朝）。本文は body の Geist＋Noto Sans JP のまま */
-  --step-small: 14px; /* 注記（13px 未満を作らない） */
-  --step-body: 17px;  /* 本文・支えの1文・1社固定の断り（/study の「リードと同じ大きさ・薄くしない」に寄せる） */
-  --step-lead: 20px;  /* 各段の主張（hintOf）・締めの一文 */
-  --step-head: 26px;  /* 各段の見出し（h2）。768px 以上で 36px */
-  --step-display: 28px; /* ヒーローの見出し（h1）。768px 以上 44px・1200px 以上 52px */
-  --weight-head: 500;    /* 明朝の太さ。h2 は 26px・36px とも 40px 未満なので 500（400 だと横線が細く灰色に溶ける） */
-  --weight-display: 500; /* h1 は 28px で 500、40px 以上（44・52px）で 400 */
-  --radius: 12px;      /* ボタン・小さな面 */
-  --radius-face: 16px; /* 断片の面・実演パネル・「書く」節の面 */
-  --panel: color-mix(in srgb, var(--bg), var(--ink) 5%);  /* 地より一段沈んだ不透明の面 */
-  --wash: color-mix(in srgb, var(--card), var(--brand) 8%); /* 「書く」節だけの淡い面（直の色値を書かない）。2026-11-16 S-D1: 黒の地では 12% だと --muted が 4.37 で不足。8% で 4.91／段差 1.30 */
-  --col-text: 560px;  /* 文の列 */
-  --col-wide: 760px;  /* 断片の列 */
+  --sec-pad: 64px;        /* 節の間（<768 64 / 768〜1279 96 / ≥1280 128） */
+  --hero-pt: 80px;        /* ヒーローの上（80 / 96 / 120） */
+  --start-pt: 96px;       /* start の上（96 / 128 / 160） */
+  --after-head: 40px;     /* 見出し → 中身（リード無し。スマホ 40・768 以上 56） */
+  --after-lead: 32px;     /* リード → 中身（スマホ 32・768 以上 48） */
+  --orb-indigo: 94 92 230;   /* 光の玉・藍（#5E5CE6）。生の色の値はこの2つだけ */
+  --orb-cyan: 100 210 255;   /* 光の玉・水色（#64D2FF） */
+  --r-card: 20px;         /* 角丸3種: カード 20・札と入力欄 6・ボタン 999 */
+  --r-chip: 6px;
+  --r-pill: 999px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --t-press: 140ms;
   --t-hover: 180ms;
   color: var(--ink);
-  font-size: var(--step-body);
+  font-size: 17px;
   line-height: 1.8;
-  /* 節の間は空白だけで分ける */
-  --gap-section: 96px;
   padding-bottom: 24px;
 }
 @media (min-width: 768px) {
   .page {
-    --anchor: calc(14vw - 24px);
-    --peek: 90px;
-    --bottom-nav: 0px;
-    --step-head: 36px;
-    --step-display: 44px;
-    --weight-display: 400;
-    --gap-section: 128px;
+    --sec-pad: 96px;
+    --hero-pt: 96px;
+    --start-pt: 128px;
+    --after-head: 56px;
+    --after-lead: 48px;
   }
 }
-@media (min-width: 1200px) {
+@media (min-width: 1280px) {
   .page {
-    --anchor: 0px;
-    --step-display: 52px;
+    --sec-pad: 128px;
+    --hero-pt: 120px;
+    --start-pt: 160px;
   }
 }
 
-/* ── 見出し（明朝・h1 と h2 だけ）──────────────────────────────────────────── */
+/* ── 見出し（SPEC §2-C 字の段階） ─────────────────────────────────────────── */
 .h1 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--step-display);
-  font-weight: var(--weight-display);
-  font-style: normal;
-  line-height: 1.35;
-  letter-spacing: 0.01em;
+  font-size: clamp(36px, 6.4vw + 11px, 96px);
+  line-height: 1.12;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   font-feature-settings: 'palt';
   text-wrap: balance;
   hyphens: none;
 }
 .h2 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--step-head);
-  font-weight: var(--weight-head);
-  font-style: normal;
-  line-height: 1.4;
-  letter-spacing: 0.01em;
+  font-size: clamp(28px, 4.2vw + 12px, 64px);
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   font-feature-settings: 'palt';
   text-wrap: balance;
   hyphens: none;
 }
+.h2Start {
+  font-size: clamp(40px, 5.2vw + 20px, 88px);
+  line-height: 1.12;
+}
+.h3 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
 
-/* ── ヒーロー ─────────────────────────────────────────────────────────────── */
-.heroTop {
-  /* 列の上端は画面の高さの 30%。下端の直前に実演パネルの上 --peek px が覗く */
-  min-height: calc(100svh - var(--nav) - var(--main-pt) - var(--peek) - var(--bottom-nav));
-  padding-top: calc(30svh - var(--nav) - var(--main-pt));
+/* ── 共通（節・中央そろえ・リード・カード） ──────────────────────────────── */
+.section {
+  padding-top: var(--sec-pad);
+  text-align: center;
 }
-.heroCol {
-  margin-left: var(--anchor);
-  max-width: 620px;
-}
-.support {
-  margin: 20px 0 0;
-  max-width: var(--col-text);
-  font-size: var(--step-body);
-  line-height: 1.8;
-  color: var(--ink);
+.lead {
+  margin: 20px auto 0;
+  max-width: 30em;
+  font-size: 17px;
+  line-height: 1.7;
+  color: var(--ink-2);
   text-wrap: pretty;
+}
+@media (min-width: 768px) {
+  .lead { font-size: 19px; }
+}
+/* 見出しの直後の中身（リード無し） */
+.afterHead { margin-top: var(--after-head); }
+/* リードの直後の中身（.lead と .afterLead は S-D2a では使う節が無い。S-D2b の axes「h2 → リード（SCORE_SOURCE_NOTE）→ 一覧」が使う） */
+.afterLead { margin-top: var(--after-lead); }
+.card {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--card);
+  text-align: left;
+}
+@media (min-width: 768px) {
+  .card { padding: 24px; }
+}
+/* 枠だけのカード（not） */
+.outline {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: transparent;
+  text-align: left;
+}
+.cardTitle {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--ink);
+}
+.cardTitleLarge {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--ink);
+}
+.cardBody {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+/* 法務の注記（15px・--ink-2。畳まない・薄めない） */
+.note {
+  margin: 16px 0 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.grid3 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  list-style: none;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 0;
+  text-align: left;
+}
+@media (min-width: 1024px) {
+  .grid3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+/* ── ヒーロー（SPEC §2-C hero・§2-B 玉） ────────────────────────────────── */
+.hero {
+  padding: var(--hero-pt) 0 64px;
+  text-align: center;
+  overflow-x: clip;
+}
+@media (min-width: 768px) {
+  .hero { padding-bottom: 96px; }
+}
+.heroInner {
+  max-width: 960px;
+  margin: 0 auto;
+}
+/* 見出しだけを包む。玉は疑似要素で、下端は見出しの下端（bottom: 0）。中に h1 以外を入れない */
+.heroGlow {
+  position: relative;
+  isolation: isolate;
+}
+.heroGlow::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(960px, 170vw);
+  top: calc(-1 * var(--hero-pt));
+  bottom: 0;
+  background: radial-gradient(ellipse closest-side,
+    rgb(var(--orb-indigo) / .50) 0%,
+    rgb(var(--orb-indigo) / .38) 25%,
+    rgb(var(--orb-indigo) / .20) 50%,
+    rgb(var(--orb-indigo) / .07) 70%,
+    rgb(var(--orb-indigo) / .02) 85%,
+    rgb(var(--orb-indigo) / 0) 100%);
+}
+/* 水色は 1024px 以上だけ（スマホは藍のみ） */
+.heroGlow::after {
+  content: '';
+  display: none;
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  left: 70%;
+  transform: translateX(-50%);
+  width: min(560px, 60vw);
+  top: calc(-1 * var(--hero-pt));
+  bottom: 35%;
+  background: radial-gradient(ellipse closest-side,
+    rgb(var(--orb-cyan) / .20) 0%,
+    rgb(var(--orb-cyan) / .15) 25%,
+    rgb(var(--orb-cyan) / .08) 50%,
+    rgb(var(--orb-cyan) / .03) 70%,
+    rgb(var(--orb-cyan) / .01) 85%,
+    rgb(var(--orb-cyan) / 0) 100%);
+}
+@media (min-width: 1024px) {
+  .heroGlow::after { display: block; }
+}
+/* 支えの1文（玉の外） */
+.support {
+  margin: 24px auto 0;
+  max-width: 32em;
+  font-size: clamp(18px, 0.9vw + 14.5px, 24px);
+  line-height: 1.6;
+  font-weight: 400;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+@media (min-width: 768px) {
+  .support { margin-top: 32px; }
+}
+/* 1円の行（法務。一字も変えない・入場なし・玉の外・16px・--ink） */
+.money {
+  margin: 20px auto 0;
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--ink);
 }
 .actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  gap: 8px 24px;
   margin-top: 32px;
 }
-.heroAside { margin-left: var(--anchor); }
-.heroPanel {
-  width: min(440px, 100%);
-  border-radius: var(--radius-face);
-  background: var(--card);
-}
-/* 覗き（上 90〜120px）に、見出し・【見立て】・実際に書かれた文の最初の行を入れる */
-.heroPanel .ui[data-ui] { padding-top: 8px; background: var(--card); }
-@media (min-width: 1200px) {
-  .hero {
-    display: grid;
-    grid-template-columns: minmax(0, 620px) 440px;
-    gap: 44px;
-    align-items: start;
-    padding-top: 72px;
-  }
-  /* 2列では画面の高さ（100svh）を基準にしない */
-  .heroTop { min-height: 0; padding-top: 0; }
-  .heroCol { margin-left: 0; }
-  .heroAside { margin-left: 0; transform: translateY(48px); }
-}
-/* 768px 以上（実演パネルの幅が 440px に決まる幅）: 白い面は表示中の層の高さに合わせる。
-   3つの層は同じマスに重ねているので、そのままでは面の高さがいちばん高い層（入力欄・約 559px）に揃い、
-   短い「記録」の層（約 316px）を出している間は面の下半分が白く空く（影を付けた面なので「未完成の面」に見える）。
-   表示していない層を流れから外し（position: absolute）、面が表示中の層に縮むようにする。
-   層が切り替わるたびに下の節がずれない（CLS を出さない）よう、外側の .heroAside に入力欄の層ぶんの高さを確保する。
-   入れ替わりの間、消えていく層は面の上に重なったまま 1.6 秒で薄れる。DemoPanel.tsx には触らない（2026-10-25） */
-@media (min-width: 768px) {
-  .heroAside { min-height: 600px; }
-  .heroPanel .stack { position: relative; }
-  .heroPanel .layer:not([data-on]) {
-    position: absolute;
-    top: 8px;    /* .heroPanel .ui[data-ui] の padding-top */
-    left: 20px;  /* .ui[data-ui] の padding */
-    right: 20px;
-  }
-}
+.actions .loginNote { margin-top: 12px; }
+.actions .textLink { margin-top: 8px; }
+.startActions { margin-top: 40px; }
 
-/* ── 操作部（ボタンの形は1種類）──────────────────────────────────────────── */
+/* ── 操作部（主ボタンは白いピル。文字リンクは下線） ─────────────────────── */
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 48px;
-  padding: 0 24px;
-  border-radius: var(--radius);
+  min-height: 56px;
+  padding: 0 32px;
+  border-radius: var(--r-pill);
   background: var(--brand);
   color: var(--on-brand);
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   line-height: 1;
   text-decoration: none;
   transition: background-color var(--t-hover) ease, transform var(--t-press) var(--ease-out);
 }
-.button:active { transform: scale(0.97); }
+.button:active { transform: translateY(1px); }
+.loginNote {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
 .textLink {
   display: inline-flex;
   align-items: center;
@@ -186,274 +296,79 @@
   font-size: 16px;
   line-height: 1.5;
   color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: transparent;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--border-input);
   text-underline-offset: 0.2em;
-  text-decoration-thickness: 0.07em;
+  transition: text-decoration-color var(--t-hover) ease;
+}
+/* 文の中のリンク（faq の「プライバシーポリシー」） */
+.inlineLink {
+  color: var(--ink);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--border-input);
+  text-underline-offset: 0.2em;
   transition: text-decoration-color var(--t-hover) ease;
 }
 @media (hover: hover) and (pointer: fine) {
   .button:hover { background: var(--brand-strong); }
-  .textLink:hover { text-decoration-color: currentColor; }
+  .textLink:hover,
+  .inlineLink:hover { text-decoration-color: currentColor; }
 }
 .button:focus-visible,
 .textLink:focus-visible,
-.page button:focus-visible {
+.inlineLink:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
-/* ── 4段の節（<ol>。番号の文字は出さない）─────────────────────────────────── */
-.stages {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* ── who（見出しなし・3列） ──────────────────────────────────────────────── */
+.who {
+  padding: 0 0 var(--sec-pad);
 }
-.section { margin-top: var(--gap-section); }
+.whoList { max-width: 1040px; }
+
+/* ── how（3段の <ol>・番号なし） ─────────────────────────────────────────── */
+.stages { max-width: 1104px; }
 .stage {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 32px;
-  margin-left: var(--anchor);
+  padding: 28px;
 }
-.stageText { min-width: 0; max-width: var(--col-text); }
-.stageBody { min-width: 0; max-width: var(--col-wide); }
-.lead {
-  margin: 16px 0 0;
-  font-size: var(--step-lead);
-  line-height: 1.6;
-  color: var(--ink);
-  text-wrap: pretty;
-}
-.body {
-  margin: 16px 0 0;
-  color: var(--ink);
-  text-wrap: pretty;
-}
-.fixedNote {
-  margin: 12px 0 0;
-  font-size: var(--step-body);
-  line-height: 1.8;
-  color: var(--ink);
-}
-.more { margin: 12px 0 0; }
-.soft { color: var(--ink-2); }
-.small {
-  font-size: var(--step-small);
-  line-height: 1.7;
-}
-.call {
-  margin-top: 20px;
-  padding: 20px;
-  border-radius: var(--radius);
-  background: var(--panel);
-}
-.call p { margin: 0; }
-.call p + p { margin-top: 0.6em; }
-.note { margin: 16px 0 0; max-width: var(--col-text); color: var(--ink-2); text-wrap: pretty; }
-
-/* 「書く」節（心臓）だけの淡い青緑の面。<main> の内側いっぱい。面の上は --ink／--ink-2 だけ（--brand の文字を置かない） */
-.wash {
-  margin-left: 0;
-  padding: 20px;
-  border-radius: var(--radius-face);
-  background: var(--wash);
-}
-.wash .call { background: var(--card); }
 @media (min-width: 768px) {
-  .wash { padding: 40px; }
+  .stage { padding: 32px; }
 }
-@media (min-width: 1200px) {
-  .stage {
-    grid-template-columns: minmax(0, 440px) minmax(0, 600px);
-    column-gap: 64px;
-    align-items: start;
-  }
-  .stageText { grid-column: 1; }
-  .stageBody { grid-column: 2; }
-  /* 実例2件は2列ぶんの幅（文の下・左から） */
-  .span { grid-column: 1 / -1; max-width: none; }
-  /* 面の内側は 1104 − 40 × 2 = 1024px */
-  .wash { grid-template-columns: minmax(0, 400px) minmax(0, 560px); }
-}
-
-/* 締め: ふつうの一文と、1つの動作。上下に決めた空白 */
-.cta {
-  margin-left: var(--anchor);
-  padding-top: 18svh;
-  padding-bottom: 12svh;
-}
-.sentence {
-  margin: 0;
-  max-width: 34ch;
-  font-size: var(--step-lead);
-  font-weight: 400;
-  line-height: 1.6;
-  color: var(--ink);
-}
-.ctaActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 24px;
-  margin-top: 24px;
-}
-.disclaimer { margin-left: var(--anchor); max-width: 560px; }
-
-/* ── 動き（最初の1画面の入場だけ）──────────────────────────────────────────── */
-/* 読み込み時の入場（ヒーローの4つ）: 下から 18px 上がりながら不透明に。backwards で遅延の間も隠れない */
-@keyframes rise {
-  from { opacity: 0; transform: translateY(18px); }
-  to { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .rise {
-    animation: rise 800ms var(--ease-out) backwards;
-    animation-delay: calc(var(--i, 0) * 90ms + 120ms);
-  }
-}
-
-/* ── 実演パネルの3つの状態（ゆっくり入れ替わる）────────────────────────────── */
-.stack {
-  display: grid;
-}
-.stack > * {
-  grid-area: 1 / 1;
-  min-width: 0;
-}
-.layer {
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 1600ms ease, visibility 0s linear 1600ms;
-}
-.layer[data-on] {
-  opacity: 1;
-  visibility: visible;
-  transition-delay: 0s;
-}
-@media (prefers-reduced-motion: reduce) {
-  .layer { transition: none; }
-}
-
-/* ── 製品の断片（根に data-ui）。内側は製品自身の作法 ───────────────────────── */
-.ui[data-ui] {
-  box-sizing: border-box;
-  padding: 20px;
-  border-radius: var(--radius-face);
-  background: var(--panel);
-  color: var(--ink);
-  font-size: 16px;
-  line-height: 1.6;
-  text-align: left;
-}
-.ui[data-ui].bare { padding: 0; background: transparent; }
-.ui[data-ui] .field + .field { margin-top: 16px; }
-.ui[data-ui] .label {
+/* 小図（120×56・aria-hidden・--ink-2・角丸 2.5） */
+.figure {
   display: block;
-  font-size: 16px;
-  line-height: 1.5;
-  color: var(--ink);
+  width: 120px;
+  height: 56px;
+  color: var(--ink-2);
 }
-.ui[data-ui] .required { color: var(--brand); }
-.ui[data-ui] .optional { color: var(--muted); }
-.ui[data-ui] .help {
-  margin: 0 0 4px;
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--muted);
-}
-.ui[data-ui] .textarea {
-  display: block;
-  width: 100%;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--ink);
-  font: inherit;
-  font-size: 16px;
-  line-height: 1.6;
-  resize: vertical;
-  transition: border-color var(--t-hover) ease;
-}
-.ui[data-ui] .textarea::placeholder { color: var(--muted); }
-.ui[data-ui] .textarea:focus { outline: none; border-color: var(--brand); }
-.ui[data-ui] .textarea[data-pointer] { border-color: var(--brand); } /* 「1つは選択中」の見え方 */
-.ui[data-ui] .submit {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 48px;
-  margin-top: 16px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--brand);
-  color: var(--on-brand);
-  font: inherit;
-  font-size: 16px;
-  font-weight: 600;
-  cursor: default;
-}
-.ui[data-ui] .uiNote {
-  margin: 12px 0 0;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--muted);
-}
-.ui[data-ui] .uiNoteInk { color: var(--ink-2); }
-
-/* 記録された1件（/review の WrittenCard の見た目） */
-.ui[data-ui] .card {
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--card);
-}
-.ui[data-ui] .card + .card { margin-top: 12px; }
-.ui[data-ui] .cardHead {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.5;
-  color: var(--ink);
-}
-.ui[data-ui] .cardHint {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--muted);
-}
-.ui[data-ui] .dl { margin: 8px 0 0; }
-.ui[data-ui] .dl[data-dense] { margin-top: 2px; }
-.ui[data-ui] .card[data-dense] { padding-top: 8px; }
-.ui[data-ui] .dl > div + div { margin-top: 6px; }
-.ui[data-ui] .dt {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--muted);
-}
-.ui[data-ui] .dd {
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.6;
-  color: var(--ink);
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-.ui[data-ui] .dd[data-exit] { color: var(--ink); }
-.ui[data-ui] .meta {
+.stage .h3 { margin-top: 24px; }
+.hint {
   margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  font-size: 17px;
+  line-height: 1.7;
+  color: var(--ink);
+  text-wrap: pretty;
 }
-
-/* 学ぶ節の数字（lib/lab/9983.ts の Sourced）。色を付けない・桁をそろえる・出典と時点は 13px の --muted */
-.ui[data-ui] .figures { margin: 0; }
-.ui[data-ui] .figures > div + div { margin-top: 20px; }
-.ui[data-ui] .figure {
+.stageBody {
+  margin: 10px 0 0;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.stageMore { margin: 12px 0 0; }
+/* 学ぶ節（描画しない）の数字: 色を付けない・桁をそろえる・出典と時点は 14px */
+.figures { margin: 12px 0 0; }
+.figures > div + div { margin-top: 12px; }
+.dt {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.bigFigure {
   margin: 2px 0 0;
   font-size: 24px;
   font-weight: 600;
@@ -461,80 +376,121 @@
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-
-/* 左右に並べる（くらべる） */
-.ui[data-ui] .pair {
-  display: grid;
-  gap: 20px;
-}
-@media (min-width: 640px) {
-  .ui[data-ui] .pair { grid-template-columns: 1fr 1fr; }
-}
-.ui[data-ui] .pairHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--muted);
-}
-.ui[data-ui] .pairText {
+.meta {
   margin: 4px 0 0;
-  font-size: 16px;
-  line-height: 1.6;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-
-/* N営業日後（読み返す）: 文の下に株価の線が入る場所 */
-.ui[data-ui] .lineSlot {
-  margin-top: 12px;
-  padding: 16px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--panel);
-  min-height: 96px;
-  display: flex;
-  align-items: center;
   font-size: 14px;
   line-height: 1.5;
   color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
 }
-.ui[data-ui] .lineSlot p { margin: 0; }
 
-/* 読み込み中の薄い面（動かない）。実例が無いときは何も描かない */
-.ui[data-ui] .skeleton {
-  border-radius: 12px;
-  background: var(--card);
+/* ── AI の実例（how の下 96px の独立区画・左そろえ・見出しなし） ─────────── */
+.aiExamples {
+  max-width: 1104px;
+  margin: 96px auto 0;
+  text-align: left;
 }
-.ui[data-ui] .twoUp {
+.twoUp {
   display: grid;
   gap: 16px;
+  margin-top: 16px;
 }
 @media (min-width: 900px) {
-  .ui[data-ui] .twoUp { grid-template-columns: 1fr 1fr; }
+  .twoUp { grid-template-columns: 1fr 1fr; }
 }
-/* 実例2件（components/AnswerCheckCard.tsx）は地の上に置く部品なので、断片の面の上では白い紙にする */
-.ui[data-ui] .twoUp > article { background: var(--card); }
-
-/* 振り返り節の小さな実ボタン（押すと読み返しの形に変わる）。製品の副ボタンの形 */
-.ui[data-ui] .uiButton {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  margin-top: 12px;
-  padding: 0 14px;
-  border: 1px solid var(--border-input);
-  border-radius: 6px;
+/* 実例2件（components/AnswerCheckCard.tsx は枠だけ持つ）に面を付ける（透けない --card） */
+.twoUp > article { background: var(--card); }
+/* 読み込み中の薄い面（完成時と同じ大きさ・動かない） */
+.skeleton {
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
   background: var(--card);
-  color: var(--ink);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-  transition: background-color var(--t-hover) ease, transform var(--t-press) var(--ease-out);
 }
-.ui[data-ui] .uiButton:active { transform: scale(0.97); }
-@media (hover: hover) and (pointer: fine) {
-  .ui[data-ui] .uiButton:hover { background: var(--surface); }
+
+/* ── not（枠だけのカード） ───────────────────────────────────────────────── */
+.notList { max-width: 1040px; }
+
+/* ── faq（左そろえ・<dl>） ───────────────────────────────────────────────── */
+.faq {
+  padding-top: var(--sec-pad);
+  text-align: left;
+}
+.faqInner {
+  max-width: 720px;
+  margin: 0 auto;
+}
+.faqList {
+  margin: 48px 0 0;
+}
+.faqItem {
+  padding: 24px 0;
+  border-top: 1px solid var(--border);
+}
+.faqItem:last-child { border-bottom: 1px solid var(--border); }
+.faqQ {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.6;
+  font-weight: 600;
+  color: var(--ink);
+}
+.faqA {
+  margin: 8px 0 0;
+  max-width: 40em;
+  font-size: 16px;
+  line-height: 1.8;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+/* ── start（玉は見出しの周りだけ。ボタンと文は外） ──────────────────────── */
+.start {
+  padding: var(--start-pt) 0 var(--sec-pad);
+  text-align: center;
+  overflow-x: clip;
+}
+.startInner {
+  max-width: 720px;
+  margin: 0 auto;
+}
+.startGlow {
+  position: relative;
+  isolation: isolate;
+}
+.startGlow::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(880px, 170vw);
+  top: calc(-1 * var(--start-pt));
+  bottom: 0;
+  background: radial-gradient(ellipse closest-side,
+    rgb(var(--orb-indigo) / .50) 0%,
+    rgb(var(--orb-cyan) / .20) 40%,
+    rgb(var(--orb-cyan) / .06) 70%,
+    rgb(var(--orb-cyan) / .02) 85%,
+    rgb(var(--orb-cyan) / 0) 100%);
+}
+
+/* ── 免責（地の上・ブロック中央寄せ・文は左） ───────────────────────────── */
+.disclaimer {
+  display: flex;
+  justify-content: center;
+  margin-top: 0;
+  text-align: left;
+}
+
+/* ── 動き（入場は h1 だけ） ──────────────────────────────────────────────── */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rise {
+    animation: rise 800ms var(--ease-out) backwards;
+    animation-delay: 120ms;
+  }
 }

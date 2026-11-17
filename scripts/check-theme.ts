@@ -32,7 +32,7 @@
 //  - ロゴ: public/logo-night.svg / logo-mark-night.svg が正（幾何は元と同一・文字 #EEF1F5 は地の上 18.54・全色が図形 3:1 以上）。
 //    明るい地用の logo.svg / logo-mark.svg は削除せず無傷で残す（戻すときのため）。ログイン画面も暗い地用のロゴ
 //  - ルートグループ app/(night)/: layout は Server Component（'use client' 無し）で、にじみ（radial-gradient）は持たない
-//    （L2・2026-10-14 決定(2)④で撤去。children をそのまま返すだけ）。ホームの目印は scripts/check-entry.ts が見る（構成は S-D2 で変える）。
+//    （L2・2026-10-14 決定(2)④で撤去。children をそのまま返すだけ）。ホームの目印は S-D2a（2026-11-16）の構成。詳細は scripts/check-entry.ts。
 //    app/layout.tsx の root の viewport は themeColor #000000（= --bg）・colorScheme dark（= :root の color-scheme）で、
 //    フッターの枠（R10）を全ページに持つ（境目は線ではなく空白）
 //  - チャート: components/chartTheme.ts の FALLBACK が面 --card #0F0F0F に合成した実効色と一致（二重管理のずれを防ぐ）。
@@ -393,16 +393,17 @@ function routeChecks() {
   const page = exists('app/(night)/page.tsx') ? read('app/(night)/page.tsx') : ''
   check("page: 'use client' のまま", /^'use client'/.test(page))
   check('page: 旧の --surface の地の塗り（shadow-[0_0_0_100vmax_var(--surface)]）を持たない', !page.includes('var(--surface)]') && !page.includes('shadow-[0_0_0_100vmax_var(--surface)]'))
-  // 2026-10-25（Steep の様式で作る investsim 版）の目印。構成の詳細は scripts/check-entry.ts（明朝の2行の見出し・3段・見た目の値・法務）
-  // 2026-11-12 S-L2: 段は3つ（write／compare／review の順）。学ぶ（data-stage="study"）は段から外し、{SHOW_LAB_9983 && ( の内側に残すだけ
-  // S-D1 ではホームの構成を変えない（作り直しは S-D2a/b。そのときこの目印も差し替える）
-  check('page: 中身の目印（見出し「買う理由を書いて、残す。」・主ボタン /trade「1件目のメモを書く」・3段の data-stage（write／compare／review）と見出し labelOf・AIの実例の選び方・共通部品の免責）',
-    page.includes('買う理由を書いて、残す。') && page.includes('1件目のメモを書く') && page.includes('href="/trade"')
+  // S-D2a（2026-11-16・黒の地・オーナーの手本）の目印。構成の詳細は scripts/check-entry.ts（光の玉・3段・文言の照合・法務）
+  // 段は3つ（write／compare／review の順）。学ぶ（data-stage="study"）は段から外し、{SHOW_LAB_9983 && ( の内側に残すだけ
+  check('page: 中身の目印（見出しの文は lib/entry/home-text.ts の HERO_H1_LINES・主ボタン /trade「1件目のメモを書く」・3段の data-stage（write／compare／review）と見出し labelOf（h3）・光の玉 .heroGlow/.startGlow・AIの実例の選び方・共通部品の免責）',
+    page.includes('{HERO_H1_LINES[0]}<br />{HERO_H1_LINES[1]}') && page.includes("from '@/lib/entry/home-text'") && page.includes('href="/trade"') && page.includes('className={s.button}>{PRIMARY_BUTTON}</Link>')
       && ['write', 'compare', 'review'].every(k => page.includes(`data-stage="${k}"`))
-      && ['/trade', '/learn', '/review'].every(h => page.includes(`{labelOf('${h}')}</h2>`))
+      && ['/trade', '/learn', '/review'].every(h => page.includes(`{labelOf('${h}')}</h3>`))
+      && page.includes('className={s.heroGlow}') && page.includes('className={s.startGlow}')
       && page.includes('判断日が古い順に、値上がりした例と値下がりした例を1件ずつ。') && page.includes('<Disclaimer part="general" />')
-      && !page.includes('与えて、返ってくる') && !page.includes('同じ1件が、こう変わる')
+      && !page.includes('買う理由を書いて、残す。') && !page.includes('与えて、返ってくる') && !page.includes('同じ1件が、こう変わる')
       && !page.includes('株を売り買いする前に、その理由を書いて残す場所です。') && !page.includes('このサイトは、3つの画面でできています'))
+  check('page: 明朝（noto-serif-jp）を読まない・DemoPanel（実演パネル）を置かない（S-D2a・SPEC §2-F）', !page.includes('noto-serif-jp') && !page.includes('DemoPanel') && !stripTsComments(layoutRaw).includes('noto-serif-jp'))
   const rootLayout = stripTsComments(read('app/layout.tsx'))
   check("app/layout.tsx: root の viewport は黒の地（themeColor '#000000'・colorScheme 'dark'）", rootLayout.includes("themeColor: '#000000'") && rootLayout.includes("colorScheme: 'dark'"))
   check("app/layout.tsx: themeColor は :root の --bg と同じ値・colorScheme は :root の color-scheme と同じ値（viewport と CSS の整合）",
@@ -549,7 +550,7 @@ console.log('')
 console.log('情報: S-D1（2026-11-16）で L1 版から変えた検査の一覧（reviewer 用）')
 console.log('  残した: data-theme が無い／トークン22個（名前の集合）／@theme inline 27 色／直書き色（#2DD4BF の文字・既製色）が無い／infinite が無い（R4 許可リスト）／')
 console.log('          viewport と :root の整合／FALLBACK がトークンと一致／NAV の href・label・順序／下部ナビ 3 列・番号なし／フッターの枠（R10）／')
-console.log('          app/(night)/layout の形／ホームの目印（S-D2 で差し替える）／ロゴの幾何が元と同一・元ファイル無傷／StockChart のローソク足／検算4件')
+console.log('          app/(night)/layout の形／ホームの目印（S-D2a で差し替えた）／ロゴの幾何が元と同一・元ファイル無傷／StockChart のローソク足／検算4件')
 console.log('  期待値を差し替えた: :root の22値・color-scheme dark・themeColor #000000／再現の数字（PLAN §4・SPEC §2-A）／コントラストの合成先（#F6F8FB → #000000・カードは #0F0F0F）／')
 console.log('          向き（brand-strong は brand より暗く差 1.3 以上）／ロゴ *-night.svg が正／SiteNav の帯（影 → 1px の線）・段のリンク・下部ナビの文字色／')
 console.log('          StockSearch の面と札／FALLBACK の値／旧値の不在（暗い地・明るい地の両方）／--radius-card 20px')

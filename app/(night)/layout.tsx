@@ -1,6 +1,6 @@
-// ホームの h1・h2 だけに使う和文明朝（2026-10-25 Steep 版・DECISIONS.md 同日）。セルフホスト・unicode-range で使った字の分だけ通信する。
-// 読み込みはこの1行だけ（app/layout.tsx には足さない＝他の画面は明朝を読まない）。書体名は 'Noto Serif JP Variable'（components/entry/home.module.css の --font-display）
-import '@fontsource-variable/noto-serif-jp'
+// S-D2a（2026-11-16・DECISIONS.md 2026-11-14・PLAN §1）: ホームの h1・h2 だけに使っていた和文明朝（@fontsource-variable/noto-serif-jp・
+// 2026-10-25 Steep 版）の読み込みをやめた。黒の地のホームは本文と同じ Geist＋Noto Sans JP の 700 で見出しを組む（SPEC §2-F）。
+// パッケージは package.json に残す（戻すときは import '@fontsource-variable/noto-serif-jp' の1行をここに戻すだけ）。
 
 /**
  * トップページのルートグループのレイアウト（S1a・2026-09-25 新設、SV1a・2026-09-25 で縮小、L2・2026-10-14 でにじみを撤去）。
@@ -13,7 +13,7 @@ import '@fontsource-variable/noto-serif-jp'
  *     `design-taste-frontend` のハウスルール「グラデーションを使わない」（inspect.mjs が FAIL にする）をホームに当てる。
  *     明るい #2DD4BF が文字以外で生きていた場所はここだったが、ホームの地は <body> の bg-background だけになる。
  *   - page.tsx は 'use client' なので、Server Component の器としてこの layout を残す（将来、地の塗りを page の外に置く
- *     必要が出たときの置き場。いまは children をそのまま返す）。
+ *     必要が出たときの置き場。いまは children をそのまま返す）。光の玉（S-D2a・SPEC §2-B）は home.module.css の疑似要素で描き、ここには置かない。
  *
  * SV1a で外したもの（DECISIONS.md 2026-09-24 の「移行の方針」を終えた）:
  *   - `data-theme="night"` の範囲印と、地を `--bg` の 100vmax の box-shadow で塗る仕掛け。

@@ -456,8 +456,11 @@ console.log('■ 9. 画面の構成（app/review/page.tsx）')
 
 console.log('■ ホーム（app/(night)/page.tsx）と DESIGN.md')
 {
+  // S-D2a（2026-11-16）: ホームの文言は lib/entry/home-text.ts に移り、「5回」は lib/review/patterns.ts の MIN_RECORDS（＝5）から組む。実物が /review にあることは同じ
   const home = stripComments(read('app/(night)/page.tsx'))
-  check('ホーム 03 の本文に「同じことを5回書くと、共通するところを1つだけ出します。」（実物が /review にある）', home.includes('同じことを5回書くと、共通するところを1つだけ出します。'))
+  const homeText = stripComments(read('lib/entry/home-text.ts'))
+  check('ホームの振り返りの本文（lib/entry/home-text.ts の HOW_BODY.review）に「同じことを${MIN_RECORDS}回書くと、共通するところを1つだけ出します。」（MIN_RECORDS は lib/review/patterns.ts＝5。実物が /review にある）',
+    homeText.includes('同じことを${MIN_RECORDS}回書くと、共通するところを1つだけ出します。') && homeText.includes("import { MIN_RECORDS } from '@/lib/review/patterns'") && home.includes('{HOW_BODY.review}') && read('lib/review/patterns.ts').includes('export const MIN_RECORDS = 5'))
   const design = read('DESIGN.md')
   check('DESIGN.md §6-15: 並びが「①書いた理由 → ②そのあとの株価（図）→ ③ずれの1文 → ④損益」・「④ずれのメモは未実装」が無い', design.includes('①書いた理由 → ②そのあとの株価（図）→ ③ずれの1文 → ④損益') && !design.includes('④ 未実装（別スライス）'))
   check('DESIGN.md §6-15: 図の仕様（96px・1系列・凡例なし・縦線は必ず・水平線は条件付き・出所必須）', design.includes('高さ 96px') && design.includes('1系列＝終値だけ') && design.includes('凡例なし') && design.includes('縦線は必ず引く') && design.includes('水平線は条件付き') && design.includes('出所は必須'))
