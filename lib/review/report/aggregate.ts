@@ -64,7 +64,7 @@ export function weekIndex(ms: number): number {
   return Math.floor((Math.floor((ms + JST_OFFSET_MS) / DAY_MS) + 3) / 7)
 }
 
-/** 4マスの位置。点が PROCESS_THRESHOLD 以上なら「良い判断」、未満なら「雑な判断」 */
+/** 4マスの位置。点が PROCESS_THRESHOLD 以上なら上の段（判断プロセス点 60点以上＝good）、未満なら下の段（判断プロセス点 60点未満＝rough） */
 export function quadrantOf(total: number, kind: 'win' | 'loss'): QuadrantKey {
   const good = total >= PROCESS_THRESHOLD
   if (kind === 'win') return good ? 'goodWin' : 'roughWin'

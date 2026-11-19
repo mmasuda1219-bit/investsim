@@ -4,14 +4,17 @@
 // 見るもの（番号は PLAN-phase1.md「作るファイル」の検査項目のまま。(10)(11) は画面の部品と出荷の門・2026-11-08）:
 //  (1) 点が価格に依存しない: ScoreInput の Pick に価格・株数が無い。score.ts・aggregate.ts・text.ts が price／pnl／bars を参照しない。
 //      買値・売値を極端に変えても点と集計（点の平均・書けている割合・4マスの件数・レーダー）が同じ。配点の合計 100・線 60・文だけ 12
-//  (2) 4マスの境目: 59 → 雑、60 → 良い、61 → 良い。±0 は4マスに入れず件数だけ。点の無い記録は unscoredCount
+//  (2) 4マスの境目: 59 → 下の段（60点未満）、60 → 上の段（60点以上）、61 → 上の段。±0 は4マスに入れず件数だけ。点の無い記録は unscoredCount
 //  (3) 書けている割合と100点換算: 練習の満点 100、過去の記録（【注目】の欄なし）は 85 → 100。past の 30+25 → 65。見出しの無い記録は null。
 //      降りる条件の段階・具体性の段階（西暦は数字に数えない）。割合の文は「N件のうちM件（P%）」
 //  (4) 結果の定義: 一部売り（株数で重み付け・まだ残っている記録は保有中として扱う）、期間の当日と前日、日足無し、買った日を覆わない足、
 //      期間が過ぎた日の足がまだ無い、±0、期間なし、見出しなし。既定の期間を当てはめない
 //  (5) 並べ替えても同じ答え（60通り）・同じ入力を100回で同一・入力を書き換えない・Date.now／Math.random／fetch／process.env が無い
 //  (6) text.ts の全文に禁止語が無い: 推奨・買い時・目標株価・予想・上がる・儲かる・「あと◯件」＋ scripts/lib/habits-forbidden.ts の一覧。
-//      例外は見本どおりと決めた4マスのラベル4つだけ（オーナー決定 2026-11-07・SPEC A-1。05 の節名は「前回からの変化」に改名したので例外から外した 2026-11-08）。固定文の一致
+//      例外は無い（2026-11-19: 4マスの旧ラベル4つを消したので、最後の例外も外した。05 の節名は「前回からの変化」に改名して 2026-11-08 に外してある）。固定文の一致。
+//      2026-11-19 オーナー決定（4マスの言葉をホームにそろえる）: text.ts と components/review-report/** の画面に出る文字（注釈を除く）と、描いた結果（本文・aria-label）に
+//      「判断の質」「良い判断」「雑な判断」「勝った」「負けた」「添削」「運と実力の切り分け」「切り分け」が無い（ホームの LEGAL §2-5 の7語＋「切り分け」）。
+//      QUADRANT_LABEL が無い・マスの名前は QUADRANT_SUB・読み上げ名は 段・列：呼び名（quadrantCellName）・節名は「結果と、書いた過程を分けて見る」
 //  (7) 見本（scripts/fixtures/review-report-seed.ts）: import するのは app/dev/** とこの検査だけ。見分け用の文字列・実在しない記号・取得元ラベル。
 //      24件・降りる条件の記載 29%前後・材料がばらける・結果が出たもの 18件前後・レーダーの今回と前回がある
 //  (8) 下限と、0件の月・10件未満
@@ -117,6 +120,13 @@ function literals(code: string): string[] {
 const j = (v: unknown) => JSON.stringify(v)
 
 const REPORT_LIB = walk('lib/review/report')
+/**
+ * 2026-11-19 オーナー決定（4マスの言葉をホームにそろえる）: レポートの画面に出さない語。ホームの LEGAL §2-5（docs/design/home-2026-11-14/LEGAL.md・
+ * scripts/check-entry.ts の LEGAL_2_5）の7語すべてと、旧い節名の言い換えで戻りやすい「切り分け」（「実力と運を切り分ける」の類。LEGAL §1 の出せない言い方）。
+ * 一覧はホームの検査と別々に持っている（共有の置き場所は作っていない。語を足すときは両方を見る）。
+ * 点は「書いた中身」の点（SCOPE_NOTE）なので、「良い判断／雑な判断」と呼ぶと言い過ぎになる。「実力」は呼び名（QUADRANT_SUB）と断り（QUADRANT_NAME_NOTE）に出るので入れない
+ */
+const HOME_ALIGNED_WORDS = ['判断の質', '良い判断', '雑な判断', '勝った', '負けた', '添削', '運と実力の切り分け', '切り分け'] as const
 const code = (f: string) => stripComments(read(f))
 
 // ── 合成の記録（この検査の中だけ） ─────────────────────────────────────────────
@@ -207,10 +217,10 @@ console.log('■ (1) 点が価格に依存しない')
 
 console.log('■ (2) 4マスの境目')
 {
-  check('59・上 → 雑な判断・勝った', quadrantOf(59, 'win') === 'roughWin')
-  check('60・上 → 良い判断・勝った（線の上は「良い」）', quadrantOf(60, 'win') === 'goodWin')
-  check('61・上 → 良い判断・勝った', quadrantOf(61, 'win') === 'goodWin')
-  check('59・下 → 雑な判断・負けた／60・下 → 良い判断・負けた', quadrantOf(59, 'loss') === 'roughLoss' && quadrantOf(60, 'loss') === 'goodLoss')
+  check('59・上で終えた → 60点未満の段（roughWin）', quadrantOf(59, 'win') === 'roughWin')
+  check('60・上で終えた → 60点以上の段（goodWin。線の上は「以上」の側）', quadrantOf(60, 'win') === 'goodWin')
+  check('61・上で終えた → 60点以上の段（goodWin）', quadrantOf(61, 'win') === 'goodWin')
+  check('59・下で終えた → 60点未満の段（roughLoss）／60・下で終えた → 60点以上の段（goodLoss）', quadrantOf(59, 'loss') === 'roughLoss' && quadrantOf(60, 'loss') === 'goodLoss')
   const full: Fields = { 見立て: '売上が前年比+18%と伸びているので買う。株価も下がっているから入りやすい。半年は持つ。', 注目: '次の決算', 降りる条件: '株価が-15%になったら売る' }
   const items: ReportItem[] = [
     item(R({ day: 0, entry: full }), 'win', 5), // 100点・上
@@ -424,14 +434,13 @@ console.log('■ (6) 禁止語（text.ts の全文）')
 {
   const EXTRA = ['推奨', '買い時', '目標株価', '予想', '上がる', '儲かる']
   const ALL = [...new Set([...EXTRA, ...HABITS_FORBIDDEN_ALL])]
-  // 例外: 見本どおりと決めた4マスのラベル（SPEC A-1・オーナー決定 2026-11-07）だけ。これ以外に例外を増やさない。
-  // 2026-11-08: 05 の節名は「今回の分析」から「前回からの変化」に改名済み（「分析」が禁止語に当たるため・MC 決定 2026-11-07）。
-  // 改名で例外が要らなくなったので外した（旧: 4マスのラベル4つ＋「今回の分析」の5つ）
-  const EXCEPTIONS = [...Object.values(TEXT.QUADRANT_LABEL)]
-  check('例外は 4マスのラベル4つだけ・05 の節名は「前回からの変化」（例外にしない）', EXCEPTIONS.length === 4 && EXCEPTIONS.includes('良い判断・負けた') && EXCEPTIONS.includes('雑な判断・勝った') && TEXT.SECTION_TITLE.analysis === '前回からの変化')
+  // 例外は無い。2026-11-19（オーナー決定: 4マスの言葉をホームにそろえる）に、見本どおりの4マスのラベル（QUADRANT_LABEL）を消したので、最後の例外も外した。
+  // 2026-11-08: 05 の節名は「今回の分析」から「前回からの変化」に改名済み（「分析」が禁止語に当たるため・MC 決定 2026-11-07）。例外を増やさない。
+  // 例外の一覧そのものを持たない（空の配列と、それを引くループも消した＝例外を足す場所が無い）
+  check('QUADRANT_LABEL（旧: 禁止語の例外だった4マスのラベル4つ）は text.ts に無い・05 の節名は「前回からの変化」（禁止語の検査に例外は無い）',
+    !('QUADRANT_LABEL' in TEXT) && !/\bQUADRANT_LABEL\b/.test(code('lib/review/report/text.ts')) && TEXT.SECTION_TITLE.analysis === '前回からの変化')
   const forbiddenIn = (s: string) => {
-    let t = s
-    for (const e of EXCEPTIONS) t = t.split(e).join('')
+    const t = s
     const hits = ALL.filter(w => t.includes(w))
     if (/あと\d+件|あと\$\{|あと◯件|残り\d+件/.test(t)) hits.push('あと◯件')
     return hits
@@ -444,6 +453,7 @@ console.log('■ (6) 禁止語（text.ts の全文）')
   const built = [
     TEXT.ofText(24, 7), TEXT.scoreText(72), TEXT.scoreText(null), TEXT.returnText(3.2), TEXT.returnText(-1.5), TEXT.monthText('2026-07'), TEXT.monthShortText('2026-07'),
     TEXT.monthDeltaText(72, 65), TEXT.monthDeltaText(60, 65), TEXT.monthDeltaText(60, 60), TEXT.monthDeltaText(null, 65), TEXT.monthDeltaText(60, null),
+    ...QUADRANT_KEYS.map(k => TEXT.quadrantCellName(k)),
     TEXT.unscoredNote(1), TEXT.tendencyHeading(agg.completeness), TEXT.tendencyHeading([]), TEXT.tendencyHeading(COMPLETENESS_KEYS.map(key => ({ key, total: 3, written: 3 }))),
     TEXT.quadrantLead(18), TEXT.flatText(1), TEXT.unscoredDecidedText(2), TEXT.pendingText(4), TEXT.unpricedText(1), TEXT.notFetchedText(2), TEXT.clockText(SEED_NOW), TEXT.OUTCOME_LOADING_VALUE, TEXT.OUTCOME_LOADING_NOTE,
     ...[{ kind: 'yahoo', at: SEED_NOW }, { kind: 'yahoo', at: null }, { kind: 'failed' }, { kind: 'none' }, { kind: 'label', label: '取得元' }].flatMap(src => TEXT.materialReturnSourceText(src as Parameters<typeof TEXT.materialReturnSourceText>[0]).map(l => l.text)),
@@ -470,9 +480,27 @@ console.log('■ (6) 禁止語（text.ts の全文）')
     TEXT.QUADRANT_NAME_NOTE === '「実力」「運」などは、点と結果の組み合わせに付けた呼び名で、次の売買の結果を示すものではありません。')
   check('材料別の棒の断り「数件ずつの平均で、どの材料で買うと上がりやすいかを示すものではありません。」',
     TEXT.MATERIAL_RETURN_NOTE === '数件ずつの平均で、どの材料で買うと上がりやすいかを示すものではありません。')
-  check('4マスのラベル: 良い判断・負けた＝不運／良い判断・勝った＝実力／雑な判断・負けた＝学びの宝庫／雑な判断・勝った＝運（強調は roughWin）',
-    TEXT.QUADRANT_LABEL.goodLoss === '良い判断・負けた' && TEXT.QUADRANT_SUB.goodLoss === '不運' && TEXT.QUADRANT_LABEL.goodWin === '良い判断・勝った' && TEXT.QUADRANT_SUB.goodWin === '実力' &&
-      TEXT.QUADRANT_LABEL.roughLoss === '雑な判断・負けた' && TEXT.QUADRANT_SUB.roughLoss === '学びの宝庫' && TEXT.QUADRANT_LABEL.roughWin === '雑な判断・勝った' && TEXT.QUADRANT_SUB.roughWin === '運' && TEXT.QUADRANT_EMPHASIS === 'roughWin')
+  // 2026-11-19 オーナー決定: 4マスの言葉をホームにそろえる。マスの名前は呼び名（QUADRANT_SUB）だけで、段と列は軸で言う
+  check('4マスの名前（呼び名だけ）: 60点以上・下で終えた＝不運／60点以上・上で終えた＝実力／60点未満・下で終えた＝学びの宝庫／60点未満・上で終えた＝運（強調は roughWin）。キーは4つだけ',
+    TEXT.QUADRANT_SUB.goodLoss === '不運' && TEXT.QUADRANT_SUB.goodWin === '実力' && TEXT.QUADRANT_SUB.roughLoss === '学びの宝庫' && TEXT.QUADRANT_SUB.roughWin === '運' && TEXT.QUADRANT_EMPHASIS === 'roughWin' &&
+      j(Object.keys(TEXT.QUADRANT_SUB)) === j(QUADRANT_KEYS))
+  check('4マスの読み上げ名は 段・列：呼び名（「判断プロセス点 60点以上・下で終えた：不運」など4つ。ホームの4マスの aria-label と同じ組み方・軸は QUADRANT_AXIS_LABEL から）',
+    TEXT.quadrantCellName('goodLoss') === '判断プロセス点 60点以上・下で終えた：不運' && TEXT.quadrantCellName('goodWin') === '判断プロセス点 60点以上・上で終えた：実力' &&
+      TEXT.quadrantCellName('roughLoss') === '判断プロセス点 60点未満・下で終えた：学びの宝庫' && TEXT.quadrantCellName('roughWin') === '判断プロセス点 60点未満・上で終えた：運' &&
+      QUADRANT_KEYS.every(k => TEXT.quadrantCellName(k) === `${k.startsWith('good') ? TEXT.QUADRANT_AXIS_LABEL.good : TEXT.QUADRANT_AXIS_LABEL.rough}・${k.endsWith('Win') ? TEXT.QUADRANT_AXIS_LABEL.win : TEXT.QUADRANT_AXIS_LABEL.loss}：${TEXT.QUADRANT_SUB[k]}`) &&
+      QUADRANT_KEYS.every(k => quadrantOf(k.startsWith('good') ? PROCESS_THRESHOLD : PROCESS_THRESHOLD - 1, k.endsWith('Win') ? 'win' : 'loss') === k))
+  check('02② の節名は「結果と、書いた過程を分けて見る」（旧「運と実力の切り分け」。ホームの h2「結果と、／書いた過程は別もの。」にそろえる）・節の並びは変えない',
+    TEXT.SECTION_TITLE.luck === '結果と、書いた過程を分けて見る' && j(TEXT.SECTION_IDS) === j(['accumulation', 'tendency', 'luck', 'analysis']))
+  {
+    // 画面に出る文字（注釈を落としたソース）に、ホームで使わないと決めた語（LEGAL §2-5）が無い。text.ts と部品の全ファイルを見る
+    const compFiles = walk('components/review-report')
+    const srcHits = ['lib/review/report/text.ts', ...compFiles].flatMap(f => HOME_ALIGNED_WORDS.filter(w => code(f).includes(w)).map(w => `${f}: ${w}`))
+    check(`text.ts と components/review-report/**（${compFiles.length} ファイル）の画面に出る文字に「${HOME_ALIGNED_WORDS.join('」「')}」が無い（注釈は除く）`,
+      compFiles.length >= 15 && compFiles.includes('components/review-report/LuckQuadrant.tsx') && srcHits.length === 0, srcHits.join(' / '))
+    const exported = Object.entries(TEXT).flatMap(([name, v]) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v as Record<string, unknown>).filter((x): x is string => typeof x === 'string') : []).map(s => [name, s] as const))
+    const valHits = [...exported, ...built.map(s => ['作る文', s] as const)].flatMap(([name, s]) => HOME_ALIGNED_WORDS.filter(w => s.includes(w)).map(w => `${name}「${s.slice(0, 20)}」: ${w}`))
+    check(`text.ts が外に出す定数（文字列 ${exported.length} 個）と関数が作る文に、その語が無い`, exported.length >= 100 && valHits.length === 0, valHits.join(' / '))
+  }
   check('05 の「次に活かす」は5軸すべて /trade の欄名から始まる（行き先は /trade の欄だけ）', RADAR_AXES.every(a => /^\/trade (?:の【(?:見立て|注目|降りる条件)】|で)/.test(TEXT.ANALYSIS_NEXT[a])) && RADAR_AXES.every(a => !/\/stocks|\/learn|銘柄を|買う|売る/.test(TEXT.ANALYSIS_NEXT[a])))
   {
     // % を持つ文字列は、割合を作る ofText・騰落率の returnText・配点の規則の「買値からの%」（降りる条件の書き方の説明）だけ。
@@ -765,18 +793,31 @@ console.log('■ (10) 画面（components/review-report/**・app/review/page.tsx
   {
     const EXTRA = ['推奨', '買い時', '目標株価', '予想', '上がる', '儲かる']
     const ALL = [...new Set([...EXTRA, ...HABITS_FORBIDDEN_ALL])]
-    // 例外: 4マスのラベル（(6) と同じ）と、見本の銘柄名（「見本」が check-review.ts (8) の語に当たるが、開発用の記号なので除く）
+    // 例外: 見本の銘柄名だけ（「見本」が check-review.ts (8) の語に当たるが、開発用の記号なので除く）。4マスのラベルの例外は 2026-11-19 に外した（(6) と同じ）
     let t = html.replace(/<[^>]+>/g, ' ')
-    for (const e of Object.values(TEXT.QUADRANT_LABEL)) t = t.split(e).join('')
     t = t.replace(/見本[A-H]/g, '').split(SEED_SOURCE_LABEL).join('') // 見本の取得元ラベル（出所の行・開発用）も除く
     // aria-label の中身（図の文）も見る
     const aria = [...html.matchAll(/aria-label="([^"]*)"/g)].map(m => m[1]).join(' ')
     let a = aria
-    for (const e of Object.values(TEXT.QUADRANT_LABEL)) a = a.split(e).join('')
     a = a.replace(/見本[A-H]/g, '').split(SEED_SOURCE_LABEL).join('')
     const hits = ALL.filter(w => t.includes(w) || a.includes(w))
     if (/あと\d+件|残り\d+件/.test(t)) hits.push('あと◯件')
-    check('描いた結果（本文と aria-label）に禁止語が無い（4マスのラベル・見本の銘柄名を除く）', hits.length === 0, hits.join(' / '))
+    check('描いた結果（本文と aria-label）に禁止語が無い（見本の銘柄名を除く。4マスのラベルの例外は無い）', hits.length === 0, hits.join(' / '))
+    // 2026-11-19: ホームで使わない語が、描いた結果のどこにも無い（タグの中の属性も含めて html 全体を見る）
+    const homeHits = HOME_ALIGNED_WORDS.filter(w => html.includes(w))
+    check(`描いた結果（html 全体）に「${HOME_ALIGNED_WORDS.join('」「')}」が無い`, homeHits.length === 0, homeHits.join(' / '))
+    // マス: 名前は呼び名（主の文字）だけ。読み上げには 段・列：呼び名 を sr-only で添え、見える呼び名は aria-hidden（二度読ませない）。件数と割合の行は残る
+    const cellOf = (k: string) => { const i = html.indexOf(`data-report-quadrant="${k}"`); return i < 0 ? '' : html.slice(i, html.indexOf('</div>', i)) }
+    check('描いた結果: 4マスの名前の行は <p class="text-body font-semibold text-ink">（件数の行 text-small より1段大きい）に sr-only の読み上げ名（quadrantCellName）＋ aria-hidden の呼び名（QUADRANT_SUB）。旧ラベルの行（text-caption text-ink-2 の呼び名）は無い',
+      QUADRANT_KEYS.every(k => cellOf(k).includes(`<p class="text-body font-semibold text-ink"><span class="sr-only">${TEXT.quadrantCellName(k)}</span><span aria-hidden="true">${TEXT.QUADRANT_SUB[k]}</span></p>`) && !cellOf(k).includes('text-caption text-ink-2') && (cellOf(k).match(/<p /g) ?? []).length === 2))
+    const placedN = agg.quadrants.placed
+    check(`描いた結果: 4マスの件数と割合の行（ofText）・並び（QUADRANT_KEYS の順）・軸の見出し4つ・「運」だけ border-2 border-ink は変わらない（4マスの合計 ${placedN}件）`,
+      QUADRANT_KEYS.every(k => cellOf(k).includes(`<p class="text-small text-ink tabular-nums">${TEXT.ofText(placedN, agg.quadrants.cells.find(c => c.key === k)?.count ?? 0)}</p>`)) &&
+        j([...html.matchAll(/data-report-quadrant="(\w+)"/g)].map(m => m[1])) === j(QUADRANT_KEYS) &&
+        Object.values(TEXT.QUADRANT_AXIS_LABEL).every(v => html.includes(`<p class="text-caption text-muted">${v}</p>`) || html.includes(`<p class="text-caption text-muted self-center">${v}</p>`)) &&
+        (html.match(/border-2 border-ink/g) ?? []).length === 1 && html.includes(`<div class="rounded-card bg-card border-2 border-ink p-3 space-y-2 min-w-0" data-report-quadrant="${TEXT.QUADRANT_EMPHASIS}">`) &&
+        agg.quadrants.cells.reduce((s, c) => s + c.count, 0) === placedN && placedN > 0)
+    check('描いた結果: 節名「結果と、書いた過程を分けて見る」が目次と節の見出しに出る', (html.split(TEXT.SECTION_TITLE.luck).length - 1) >= 2 && TEXT.SECTION_TITLE.luck === '結果と、書いた過程を分けて見る')
   }
   {
     const few = aggregateReport(reportItemsOf(SEED_RECORDS.slice(0, 9), SEED_BARS, SEED_NOW))

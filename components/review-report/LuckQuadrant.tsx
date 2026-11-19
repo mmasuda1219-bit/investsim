@@ -4,13 +4,13 @@ import {
   OUTCOME_LOADING_NOTE,
   QUADRANT_AXIS_LABEL,
   QUADRANT_EMPHASIS,
-  QUADRANT_LABEL,
   QUADRANT_NAME_NOTE,
   QUADRANT_SUB,
   SCOPE_NOTE,
   flatText,
   ofText,
   pendingText,
+  quadrantCellName,
   quadrantLead,
   unpricedText,
   unscoredDecidedText,
@@ -18,10 +18,14 @@ import {
 import { DivergingBars } from './charts/DivergingBars'
 
 /**
- * 02② 運と実力の切り分け（4マス）。
- * マスは色を持たない: 4マスとも同じ面（--card＋--border の線 1px・角丸 20px）で、段の違いはラベルの文だけで分ける
+ * 02② 結果と、書いた過程を分けて見る（4マス）。
+ * マスの名前は呼び名（QUADRANT_SUB）だけ。段と列は軸（判断プロセス点 60点以上／未満 × 上で終えた／下で終えた）の見出しで示す
+ * （オーナー決定 2026-11-19: ホームの4マスと同じ言葉にそろえる。点は「書いた中身」の点なので、判断の良し悪しの言葉でマスを呼ばない）。
+ * マスの中は、呼び名（text-body・太字）を件数の行（text-small）より1段大きくして主にする。
+ * 読み上げには、段・列：呼び名（quadrantCellName）を、目に見えない文字（sr-only）で名前の行に添える。
+ * マスは色を持たない: 4マスとも同じ面（--card＋--border の線 1px・角丸 20px）で、段の違いは軸の見出しと呼び名で分ける
  * （S-D5 2026-11-17。下の段の --surface をやめた＝ホームの4マス components/entry/home.module.css の .quadCell とそろえる）。
- * 「雑な判断・勝った」（QUADRANT_EMPHASIS）だけ濃い縁取り（--ink・2px）。色・影は付けない。
+ * 「運」（判断プロセス点 60点未満・上で終えた＝QUADRANT_EMPHASIS）だけ濃い縁取り（--ink・2px）。色・影は付けない。
  * マスの中の点（1件＝小さな丸）は最初から最終位置に静止（動かさない）。
  * 4マスの直下に QUADRANT_NAME_NOTE（呼び名の断り・2026-11-08 legal）→ SCOPE_NOTE の順で常に組にする。
  * マスの中の丸には銘柄名・記録番号・リンクを付けない（1件を特定させない。検査 (10)）。4マスに入れなかった件数は text.ts の文で下に並べる。
@@ -33,8 +37,10 @@ function Cell({ k, count, placed }: { k: QuadrantKey; count: number; placed: num
   const edge = emphasis ? 'border-2 border-ink' : 'border border-border'
   return (
     <div className={`rounded-card bg-card ${edge} p-3 space-y-2 min-w-0`} data-report-quadrant={k}>
-      <p className="text-small font-semibold text-ink">{QUADRANT_LABEL[k]}</p>
-      <p className="text-caption text-ink-2">{QUADRANT_SUB[k]}</p>
+      <p className="text-body font-semibold text-ink">
+        <span className="sr-only">{quadrantCellName(k)}</span>
+        <span aria-hidden="true">{QUADRANT_SUB[k]}</span>
+      </p>
       <p className="text-small text-ink tabular-nums">{ofText(placed, count)}</p>
       {count > 0 && (
         <div className="flex flex-wrap gap-1" aria-hidden="true">

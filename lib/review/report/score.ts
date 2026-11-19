@@ -36,7 +36,7 @@ export const SCORE_WEIGHTS: Readonly<Record<ScoreKey, number>> = {
 export const SPECIFICITY_HALF = 15
 /** 降りる条件が、数字の無い文だけのときの点 */
 export const EXIT_RULE_TEXT_ONLY = 12
-/** 4マスの「良い判断／雑な判断」の線。この値以上が「良い判断」 */
+/** 4マスの段（判断プロセス点 60点以上／未満）を分ける線。この値以上が上の段 */
 export const PROCESS_THRESHOLD = 60
 
 // ── 書いた欄を読む ─────────────────────────────────────────────────────────────

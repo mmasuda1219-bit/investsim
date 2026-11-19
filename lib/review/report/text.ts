@@ -26,7 +26,8 @@ import type {
  *  - 点と4マスには SCOPE_NOTE を組にする（点は材料と過程の点で、銘柄や売買の良し悪しではない）
  *  - 10件に満たないときは TENDENCY_MIN_NOTE。「あと◯件」と書かない（R12・カウントダウンにしない）
  *  - 05 の3行は軸ごとの固定文。行き先は /trade の欄名だけ（銘柄・売買の向きに触れない）
- *  - 4マスのラベルは見本どおり（オーナー決定 2026-11-07・SPEC A-1）。「運」だけ画面側で縁取り
+ *  - 4マスの言葉はホームにそろえる（オーナー決定 2026-11-19）: マスの名前は呼び名（QUADRANT_SUB）だけ、段と列は軸（QUADRANT_AXIS_LABEL）。
+ *    点は「書いた中身」の点なので、点の高い・低いを判断の良し悪しの言葉で呼ばない（旧ラベル QUADRANT_LABEL は消した）。「運」だけ画面側で縁取り
  * 禁止語の検査: scripts/check-review-report.ts (6)（一覧は検査側）。
  */
 
@@ -41,7 +42,8 @@ export type SectionId = (typeof SECTION_IDS)[number]
 export const SECTION_TITLE: Readonly<Record<SectionId, string>> = {
   accumulation: 'これまでの蓄積',
   tendency: '見えてきた傾向',
-  luck: '運と実力の切り分け',
+  /** 旧「運と実力の切り分け」。ホームの4マスの見出し「結果と、／書いた過程は別もの。」と同じ言い方にそろえた（オーナー決定 2026-11-19） */
+  luck: '結果と、書いた過程を分けて見る',
   /** 旧「今回の分析」。「分析」が scripts/lib/habits-forbidden.ts の語に当たるため、MC 決定（2026-11-07）で改名 */
   analysis: '前回からの変化',
 }
@@ -204,19 +206,13 @@ export const MATERIAL_BUCKET_LABEL: Readonly<Record<MaterialBucket, string>> = {
   none: 'どれにも当たらない',
 }
 
-// ── 02② 運と実力の切り分け ───────────────────────────────────────────────────
+// ── 02② 結果と、書いた過程を分けて見る（4マス） ───────────────────────────────────────────────────
 
 export function quadrantLead(placed: number): string {
   return `結果が出た${placed}件を、判断プロセス点（${PROCESS_THRESHOLD}点以上か、未満か）と結果（買った値より上で終えたか、下で終えたか）で4つに分けています。`
 }
 
-/** 4マスのラベル（見本どおり。オーナー決定 2026-11-07） */
-export const QUADRANT_LABEL: Readonly<Record<QuadrantKey, string>> = {
-  goodLoss: '良い判断・負けた',
-  goodWin: '良い判断・勝った',
-  roughLoss: '雑な判断・負けた',
-  roughWin: '雑な判断・勝った',
-}
+/** 4マスの名前（マスの主の文字。ホームの4マスと同じ呼び名。旧ラベルの行は 2026-11-19 に外した） */
 export const QUADRANT_SUB: Readonly<Record<QuadrantKey, string>> = {
   goodLoss: '不運',
   goodWin: '実力',
@@ -239,6 +235,17 @@ export const QUADRANT_AXIS_LABEL = {
   win: '上で終えた',
   loss: '下で終えた',
 } as const
+
+/**
+ * マスの読み上げ名「判断プロセス点 60点以上・下で終えた：不運」（段・列：呼び名。ホームの4マスの aria-label と同じ組み方・2026-11-19）。
+ * マスから旧ラベルの行を外したので、目で見れば段と列の見出しで分かる位置を、読み上げでも言えるようにする。
+ * 段と列はキーの形（good／rough × Win／Loss＝aggregate.ts の quadrantOf と同じ対応）から引く
+ */
+export function quadrantCellName(k: QuadrantKey): string {
+  const row = k === 'goodLoss' || k === 'goodWin' ? QUADRANT_AXIS_LABEL.good : QUADRANT_AXIS_LABEL.rough
+  const col = k === 'goodWin' || k === 'roughWin' ? QUADRANT_AXIS_LABEL.win : QUADRANT_AXIS_LABEL.loss
+  return `${row}・${col}：${QUADRANT_SUB[k]}`
+}
 
 export function flatText(n: number): string {
   return `買った値と同じ値で終えた${n}件は、4マスに入れず件数だけ数えています。`
