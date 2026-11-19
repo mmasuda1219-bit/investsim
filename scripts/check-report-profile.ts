@@ -21,6 +21,7 @@ import {
 import type { ReaderProfile } from '../lib/report/profile'
 import { buildReportPrompt } from '../lib/report/prompt'
 import { METRIC_INFO, DERIVED_METRIC_INFO } from '../lib/backtest/fundamental'
+import { OUTLOOK_SUB, REPORT_FORWARD_TERMS, isForwardLooking } from '../lib/report/outlook'
 import type { PreparedBundle } from '../lib/report/types'
 import type { FundamentalGateResult } from '../lib/backtest/fundamental'
 import type { BacktestSummary } from '../lib/report/types'
@@ -102,6 +103,10 @@ console.log('buildEmphasisHints — 実在指標名（METRIC_INFO/DERIVED_METRIC
   check('growthにepsCagr3yの実在ラベルを含む', growthText.includes(DERIVED_METRIC_INFO.epsCagr3y.label))
   check('growthにearningsGrowthの実在ラベルを含む', growthText.includes(METRIC_INFO.earningsGrowth.label))
   check('growthにpe(PEG文脈)の実在ラベルを含む', growthText.includes(METRIC_INFO.pe.label) && growthText.includes('PEG'))
+  check('growth: PEG は定義だけを説明させる（高い低いの読み方は書かせない・「考え方を説明」と書かない）',
+    growthText.includes('PEG の定義だけを説明する（高い低いの読み方は書かない）') && !growthText.includes('考え方を説明'))
+  check('growth: 「割高か割安か」を論じさせない（割高・割安の判定はしない・2026-11-18）',
+    growthText.includes('割高・割安の判定はしない') && !growthText.includes('割高か割安か'))
 
   const value = buildEmphasisHints({ horizon: 'mid', tolerance: 'mid', style: 'value' })
   const valueText = value.join(' ')
@@ -111,32 +116,62 @@ console.log('buildEmphasisHints — 実在指標名（METRIC_INFO/DERIVED_METRIC
   check('valueにequityRatioの実在ラベルを含む', valueText.includes(DERIVED_METRIC_INFO.equityRatio.label))
   check('valueにnetDebtToEbitdaの実在ラベルを含む', valueText.includes(DERIVED_METRIC_INFO.netDebtToEbitda.label))
 
-  // 条件付きヒント: 弱気/DD厚め・長期複利・強気上値
+  // 条件付きヒント（2026-11-18 に作り替え）: 崩れたと読める変化＋最大ドローダウン／長期の実測の推移／確かめる点
+  const BROKEN = OUTLOOK_SUB.broken
+  check('小見出しの呼び名は「崩れたと読める変化」（「合図」は使わない）', BROKEN === '崩れたと読める変化')
+  const isBrokenHint = (h: string) => h.includes(`「${BROKEN}」`) && h.includes('最大ドローダウン')
   const bearish = buildEmphasisHints({ horizon: 'short', tolerance: 'mid', style: 'value' })
-  check('horizon=shortで弱気シナリオ・最大ドローダウンのヒントが入る',
-    bearish.some(h => h.includes('弱気シナリオ') && h.includes('最大ドローダウン')))
+  check('horizon=shortで「崩れたと読める変化」・最大ドローダウンのヒントが入る', bearish.some(isBrokenHint))
 
   const tightCapacity = buildEmphasisHints({ horizon: 'mid', tolerance: 'mid', style: 'value', capacity: 'tight' })
-  check('capacity=tightでも弱気シナリオ・最大ドローダウンのヒントが入る',
-    tightCapacity.some(h => h.includes('弱気シナリオ') && h.includes('最大ドローダウン')))
+  check('capacity=tightでも「崩れたと読める変化」・最大ドローダウンのヒントが入る', tightCapacity.some(isBrokenHint))
 
   const lowTolerance = buildEmphasisHints({ horizon: 'mid', tolerance: 'low', style: 'value' })
-  check('tolerance=lowでも弱気シナリオ・最大ドローダウンのヒントが入る',
-    lowTolerance.some(h => h.includes('弱気シナリオ') && h.includes('最大ドローダウン')))
+  check('tolerance=lowでも「崩れたと読める変化」・最大ドローダウンのヒントが入る', lowTolerance.some(isBrokenHint))
+  check('そのヒントは順序を変えさせない（「順序は変えずに、厚く扱う」・「他の項目より先に」と書かない）',
+    bearish.some(h => isBrokenHint(h) && h.includes('を、順序は変えずに、節の目安の字数を超えない範囲で厚く扱う')) && !bearish.some(h => h.includes('他の項目より先に')))
+  check('そのヒントは強みを省かせない（強みとリスクの両面評価は維持）',
+    bearish.some(h => isBrokenHint(h) && h.includes('強みを省略しない') && h.includes('強みとリスクの両面評価は維持する')))
 
   const neutral = buildEmphasisHints({ horizon: 'mid', tolerance: 'mid', style: 'value' })
-  check('horizon=mid・tolerance=mid・capacity省略では弱気厚めヒントが入らない',
-    !neutral.some(h => h.includes('弱気シナリオ') && h.includes('最大ドローダウン')))
+  check('horizon=mid・tolerance=mid・capacity省略ではそのヒントが入らない', !neutral.some(isBrokenHint))
 
   const longHorizon = buildEmphasisHints({ horizon: 'long', tolerance: 'mid', style: 'value' })
-  check('horizon=longで複利・時間分散のヒントが入る',
-    longHorizon.some(h => h.includes('複利') && h.includes('時間分散')))
-  check('horizon=longのヒントに免責（予言ではない旨）が入る',
-    longHorizon.some(h => h.includes('複利') && h.includes('予言ではない')))
+  // 2026-11-19 オーナー決定: 複利・時間分散の一般論は指針から外し、実測の長期の推移を厚くする（歯止めは残す）
+  const isLongHint = (h: string) => h.includes(DERIVED_METRIC_INFO.epsCagr3y.label) && h.includes(DERIVED_METRIC_INFO.revenueCagr3y.label) && h.includes('長期トレンド（実績）')
+  check('horizon=longで、実測の長期の推移（EPS・売上の伸びの実在ラベル＋長期トレンド（実績））を厚く扱うヒントがちょうど1つ入る',
+    longHorizon.filter(isLongHint).length === 1 && longHorizon.some(h => isLongHint(h) && h.includes('節の目安の字数を超えない範囲で厚く扱う')))
+  check('horizon=longのヒントに「複利」「時間分散」が無い（どの枝のヒントにも無い）',
+    !longHorizon.some(h => h.includes('複利') || h.includes('時間分散'))
+    && !buildEmphasisHints({ horizon: 'long', tolerance: 'high', style: 'growth', capacity: 'tight' }).some(h => h.includes('複利') || h.includes('時間分散')))
+  check('horizon=longのヒントは、実績の伸び率を将来に延ばして計算させない（この先の成長や株価を示すものではないと添えさせる）',
+    longHorizon.some(h => isLongHint(h) && h.includes('この銘柄の実績の伸び率を将来に延ばして計算しない。この先の成長や株価を示すものではないと添える')))
+  check('horizon=long 以外（short・mid）には長期のヒントが入らない',
+    !bearish.some(isLongHint) && !neutral.some(isLongHint))
 
   const highTolerance = buildEmphasisHints({ horizon: 'mid', tolerance: 'high', style: 'value' })
-  check('tolerance=highで上値余地・カタリストのヒントが入る',
-    highTolerance.some(h => h.includes('上値余地') || h.includes('カタリスト')))
+  check('tolerance=highで「次に出る情報で確かめる点」のヒントが入る（リスクの提示は省かせない）',
+    highTolerance.some(h => h.includes(`「${OUTLOOK_SUB.verify}」`) && h.includes('リスクの提示を省略しない'))
+    && OUTLOOK_SUB.verify === '次に出る情報で確かめる点')
+
+  check('「厚く扱う」と書くヒントは、どれも「節の目安の字数を超えない範囲で」と添えている（長期・許容度が高い・崩れたと読める変化の3つ）',
+    [...bearish, ...longHorizon, ...highTolerance].filter(h => h.includes('厚く扱')).length >= 3
+    && [...bearish, ...longHorizon, ...highTolerance].filter(h => h.includes('厚く扱')).every(h => h.includes('節の目安の字数を超えない範囲で厚く扱')))
+
+  // すべての枝のヒントに、画面で伏せる語・旧い節の語が無い（指示文が自分で禁じた語を使わない）
+  {
+    const everyHint: string[] = []
+    for (const horizon of ['short', 'mid', 'long'] as const)
+      for (const tolerance of ['low', 'mid', 'high'] as const)
+        for (const style of ['income', 'growth', 'value'] as const)
+          for (const capacity of [undefined, 'core', 'tight'] as const)
+            everyHint.push(...buildEmphasisHints({ horizon, tolerance, style, ...(capacity ? { capacity } : {}) }))
+    const uniq = [...new Set(everyHint)]
+    const OLD = ['シナリオ', 'カタリスト', '予言', '上値余地', '正当化']
+    const bad = uniq.filter(h => REPORT_FORWARD_TERMS.some(t => h.includes(t)) || OLD.some(t => h.includes(t)) || isForwardLooking(h))
+    check(`すべての枝のヒント（${uniq.length}種）が REPORT_FORWARD_TERMS・シナリオ・カタリスト・予言を含まず、伏せる判定にも当たらない`,
+      uniq.length >= 6 && bad.length === 0, bad.join(' / '))
+  }
 
   // 「この指標だけ見ろ／リスクを省け」的な内容変更の指示を含まないこと
   const all = [...income, ...growth, ...value, ...bearish, ...longHorizon, ...highTolerance]
@@ -219,10 +254,17 @@ console.log('buildReportPrompt — profile指定時のみ【読者プロファ�
   // 既存規約の不変性: 9セクション見出し・順序は profile有無に関わらず同一
   const HEADINGS = [
     '## 前提', '## 使用理論', '## バックテスト結果', '## 現状分析', '## 決算書分析（複数期推移）',
-    '## AIトレーダーの実績', '## 未来予想', '## 根拠チェーン', '## 引用元',
+    '## AIトレーダーの実績', '## この先に確かめたいこと', '## 根拠チェーン', '## 引用元',
   ]
-  const headingsWithout = HEADINGS.map(h => promptWithoutProfile.indexOf(h))
-  const headingsWith = HEADINGS.map(h => promptWithProfile.indexOf(h))
+  // 行頭一致（「### …前提…」のような文中の一致を見出しと数えない）
+  const lineStart = (p: string, h: string) => p.split(/\r?\n/).indexOf(h)
+  const headingsWithout = HEADINGS.map(h => lineStart(promptWithoutProfile, h))
+  const headingsWith = HEADINGS.map(h => lineStart(promptWithProfile, h))
+  check('旧い見出し「## 未来予想」が無い（profile有無どちらでも）',
+    !promptWithoutProfile.includes('## 未来予想') && !promptWithProfile.includes('## 未来予想'))
+  check('profileあり: 食い違いは事実として並べ「合う／合わない」の結論を書かせない（LEGAL W1）',
+    promptWithProfile.includes('事実として並べる') && promptWithProfile.includes('「合う／合わない」「向いている／向いていない」という結論は書かない')
+    && !promptWithProfile.includes('不適合であることを正直に述べる'))
   check('profile無し: 9セクション見出しが全て存在し順序通り', headingsWithout.every(i => i >= 0) && headingsWithout.every((v, i, arr) => i === 0 || arr[i - 1] < v))
   check('profileあり: 9セクション見出しが全て存在し順序通り', headingsWith.every(i => i >= 0) && headingsWith.every((v, i, arr) => i === 0 || arr[i - 1] < v))
 }

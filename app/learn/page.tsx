@@ -23,7 +23,7 @@
 // 銘柄指定なしは引き続きプレースホルダ（/lab の investor 無効化と同手法）。
 // 新しいAPIルート・新しいデータ源はゼロ（既存 /lab・/report をそのまま再利用）。
 
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import type { CompositeCondition, InvestorModelId, NeedsPresetId } from '@/lib/backtest/types'
@@ -44,6 +44,10 @@ import type { PreparedBundle, PrepareResponse, ReaderProfile } from '@/lib/repor
 import { describeCompositeCondition } from '@/lib/report/prompt'
 import { buildTransparencyCard } from '@/lib/report/transparency'
 import { buildExecutionPlan } from '@/lib/report/execution'
+import {
+  OUTLOOK_HEADING, REPORT_TRUNCATED_TEXT, isAllowedReportLink, isReportTruncated,
+  maskForwardLooking, maskSourceLabel, stableStreamingText,
+} from '@/lib/report/outlook'
 import { US_UNIVERSE } from '@/lib/market/us-universe'
 import type { ScreenResponse } from '@/lib/screen/types'
 import ProConditionPicker from '@/components/analyze/ProConditionPicker'
@@ -171,7 +175,10 @@ function formatMoney(v: number, currency: string) {
 
 // ── Minimal Markdown renderer（旧 /report page.tsx（2026-09-25 削除済み）と同一パターンの複製 — 共有部品
 // 化はS1計画外。headings / bullets / bold / links のみ・依存ゼロ）。
-function renderInline(text: string, keyPrefix: string): ReactNode[] {
+// リンク（2026-11-18）: AI の文の中の URL は、引用元一覧（アプリが用意した URL）と完全に一致するものだけ押せる形にする。
+// それ以外の [文字](URL) は文字だけ、URL だけの所は押せない文字にする（AI が自分で書いた URL や、
+// ニュースの見出しに仕込まれた URL へ飛ばさない）。
+function renderInline(text: string, keyPrefix: string, allowedUrls: ReadonlySet<string>): ReactNode[] {
   return text
     .split(/(\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)]+\)|https?:\/\/[^\s)]+)/g)
     .map((part, i) => {
@@ -181,16 +188,18 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       }
       const md = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/)
       if (md) {
+        if (!isAllowedReportLink(md[2], allowedUrls)) return <span key={key}>{md[1]}</span>
         return <a key={key} href={md[2]} target="_blank" rel="noopener noreferrer" className="text-brand underline hover:text-brand-strong break-all">{md[1]}</a>
       }
       if (/^https?:\/\//.test(part)) {
+        if (!isAllowedReportLink(part, allowedUrls)) return <span key={key} className="break-all">{part}</span>
         return <a key={key} href={part} target="_blank" rel="noopener noreferrer" className="text-brand underline hover:text-brand-strong break-all">{part}</a>
       }
       return <span key={key}>{part}</span>
     })
 }
 
-function MarkdownView({ text }: { text: string }) {
+function MarkdownView({ text, allowedUrls }: { text: string; allowedUrls: ReadonlySet<string> }) {
   const lines = text.split('\n')
   return (
     <div className="space-y-1.5 text-base leading-relaxed text-ink-2 max-w-[42rem]">
@@ -209,12 +218,12 @@ function MarkdownView({ text }: { text: string }) {
           return (
             <div key={i} className="flex gap-2 pl-2">
               <span className="text-muted shrink-0">•</span>
-              <span>{renderInline(line.replace(/^\s*[-•*]\s+/, ''), `l${i}`)}</span>
+              <span>{renderInline(line.replace(/^\s*[-•*]\s+/, ''), `l${i}`, allowedUrls)}</span>
             </div>
           )
         }
         if (line.trim() === '') return <div key={i} className="h-1" />
-        return <p key={i}>{renderInline(line, `l${i}`)}</p>
+        return <p key={i}>{renderInline(line, `l${i}`, allowedUrls)}</p>
       })}
     </div>
   )
@@ -315,6 +324,23 @@ export default function AnalyzePage() {
   const [bundle, setBundle] = useState<PreparedBundle | null>(null)
   const [report, setReport] = useState('')
   const runningReportRef = useRef(false)
+  // 画面に出すレポートの文（2026-11-18）。AI の文のうち、この先の株価や値動きに触れる言い方を含む文を
+  // 文ごと伏せる（lib/report/outlook.ts の純関数）。書き終わる（done）までは、書き終わった文までだけを出す
+  // （書きかけの文が伏せる前に見えないように。失敗・途中で止まったときも、書きかけの最後の文は出さない）。伏せる前の文は state の report にあるだけで、
+  // ブラウザの保存領域にも記録にも残さない（「レポートは保存されません」を嘘にしない）。
+  // 途中で止まったか（2026-11-18）: 書ける量の上限で止まっても「完了」で返ってくるので、最後の見出し
+  // 「## 引用元」が出ているかで見分ける。失敗・途中停止の状態でも同じ扱い。流れている途中は判定しない。
+  const reportTruncated = report !== '' && reportPhase !== 'generating' && isReportTruncated(report)
+  const shown = useMemo(
+    // 全文を出すのは、書き終わり（done）かつ最後の見出しまで届いたときだけ。それ以外は書き終わった文まで
+    () => maskForwardLooking(reportPhase === 'done' && !isReportTruncated(report) ? report : stableStreamingText(report)),
+    [report, reportPhase],
+  )
+  // AI の文の中で押せる形にしてよい URL＝引用元一覧の URL だけ
+  const reportLinkUrls = useMemo(
+    () => new Set((bundle?.sources ?? []).flatMap(s => (s.url ? [s.url] : []))),
+    [bundle],
+  )
 
   // ── 読者プロファイル（/analyze S1）: 3問必須＋4問目(資金の性格)は任意。
   // すべて未回答（''）ならAIレポートはprofileを一切送らない＝既存挙動のまま。
@@ -1164,7 +1190,7 @@ export default function AnalyzePage() {
       {mode === 'quick' && previewRes && previewPhase === 'done' && (
         <div className={`${FACE} flex flex-col sm:flex-row sm:items-center gap-3 justify-between`}>
           <p className="text-body text-ink-2 max-w-[42rem]">
-            この条件（プリセット「{preset.label}」・{symbol}）でAIがレポート（現状分析・AIトレーダー実績・根拠つき未来予想）を執筆します。
+            この条件（プリセット「{preset.label}」・{symbol}）でAIがレポート（現状分析・決算書の推移・AIトレーダーの実績・{OUTLOOK_HEADING}）を執筆します。この先の株価や値動きの見通しは出しません（AIの文に混じったときは、その文を伏せます）。
           </p>
           <button
             onClick={runReport}
@@ -1223,7 +1249,7 @@ export default function AnalyzePage() {
           実測値カード（lib/report/execution.ts の純関数・新データ源ゼロ）。数値の出所は
           ユーザーが選んだ条件と過去の実データのみで、当社/AIが決めた数値は含まない
           （法務設計 — 旧称「執行計画カード」は金商法上実装不可のため主語をユーザーへ
-          移した検証カードに変更）。将来シナリオ図（S-D）は未実装。 */}
+          移した検証カードに変更）。将来の株価の図は作らない（2026-11-18・ホームの「やらないこと」）。 */}
       {bundle && executionPlan && <ExecutionPlanCard plan={executionPlan} />}
 
       {/* Tier3: 詳細情報群（S-B2でDetailsSectionへアコーディオン化・デフォルト閉）。
@@ -1347,9 +1373,21 @@ export default function AnalyzePage() {
       {report && (
         // 3c-2: 入れ子の箱 → 1つの面（本文は常に展開のまま・DetailsSection で包まない）。S-D4（2026-11-17）: 輪郭 1px つきの黒い面（FACE）
         <div className={FACE}>
-          <MarkdownView text={report} />
+          {/* 生の report は渡さない。伏せたあとの文（shown.text）だけを描く */}
+          <MarkdownView text={shown.text} allowedUrls={reportLinkUrls} />
           {reportPhase === 'generating' && (
             <span className="inline-block w-2 h-4 bg-muted motion-safe:animate-pulse ml-1 align-text-bottom" />
+          )}
+          {/* 伏せたことは隠さない（法務の必須の表記・畳まない）。流れている途中は数が動くので出さず、
+              それ以外のすべての状態（書き終わり・失敗・途中で止まった場合）で出す */}
+          {/* 途中で止まったことを知らせる（畳まない）。書きかけの末尾は上で落としてある */}
+          {reportTruncated && (
+            <p className="mt-4 text-small text-ink-2 max-w-[42rem]">{REPORT_TRUNCATED_TEXT}</p>
+          )}
+          {reportPhase !== 'generating' && shown.masked > 0 && (
+            <p className="mt-4 text-small text-ink-2 max-w-[42rem]">
+              AIの文のうち{shown.masked}文は、このサイトで書かない言い方（この先の株価や値動きに触れる言い方）を含んでいたため、表示していません。このサイトは、この先の株価を出しません。
+            </p>
           )}
         </div>
       )}
@@ -1358,15 +1396,20 @@ export default function AnalyzePage() {
       {bundle && bundle.sources.length > 0 && (
         <DetailsSection title="引用元・参照リンク">
           <ol className="space-y-1">
-            {bundle.sources.map(s => (
-              <li key={s.id} className="text-sm text-ink-2 leading-relaxed">
-                <span className="text-muted tabular-nums">[{s.id}]</span>{' '}
-                {s.url
-                  ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:text-brand-strong underline break-all">{s.label}</a>
-                  : <span>{s.label}</span>}
-                <span className="text-muted"> — {s.usedFor}</span>
-              </li>
-            ))}
+            {/* ニュースの見出しにも本文と同じ伏せる判定を掛ける（"price target raised to $300" のような見出しを
+                そのまま出さない）。伏せた項目は決まった文と出所だけ。リンクは残す */}
+            {bundle.sources.map(s => {
+              const label = maskSourceLabel(s.label).text
+              return (
+                <li key={s.id} className="text-sm text-ink-2 leading-relaxed">
+                  <span className="text-muted tabular-nums">[{s.id}]</span>{' '}
+                  {s.url
+                    ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:text-brand-strong underline break-all">{label}</a>
+                    : <span>{label}</span>}
+                  <span className="text-muted"> — {s.usedFor}</span>
+                </li>
+              )
+            })}
           </ol>
         </DetailsSection>
       )}

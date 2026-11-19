@@ -2,7 +2,7 @@
 //
 // これは投資条件でもファンダメンタルデータでもない — 読者(ユーザー)が答える
 // 3〜4問のアンケート結果である。目的はレポートの「強調順序・語り口・意味づけ」
-// だけを最適化するレンズであり、数値・ゲート判定・バックテスト・シナリオの
+// だけを最適化するレンズであり、数値・ゲート判定・バックテスト・確かめる点の
 // 中身は一切変えない（COMPANY.md 原則9の絶対線）。
 //
 // lib/backtest/presets.ts と同じパターンを踏襲: 純データ＋純関数のみ・I/Oなし。
@@ -13,6 +13,8 @@ import { METRIC_INFO } from '@/lib/backtest/fundamental'
 import type { FundamentalMetric } from '@/lib/backtest/types'
 import { DERIVED_METRIC_INFO } from '@/lib/backtest/fundamental'
 import type { DerivedMetric } from '@/lib/statements/types'
+// 小見出しの呼び名は lib/report/outlook.ts が正（prompt.ts を読むと読み込みが輪になる）
+import { OUTLOOK_SUB } from './outlook'
 
 export interface ReaderProfile {
   /** 投資期間。 */
@@ -115,8 +117,8 @@ export function buildEmphasisHints(p: ReaderProfile): string[] {
     case 'growth':
       hints.push(
         `成長重視の読者向けに、${dLabel('revenueCagr3y')}・${dLabel('epsCagr3y')}・${fLabel('earningsGrowth')}を` +
-        `他の指標より先に、より詳しく取り上げる。${fLabel('pe')}は「その成長率に対して割高か割安か」という` +
-        'PEG的な文脈を添えて説明する。',
+        `他の指標より先に、より詳しく取り上げる。${fLabel('pe')}は成長率と並べて読む` +
+        '（PEG＝PERを利益の伸び率で割った値。PEG の定義だけを説明する（高い低いの読み方は書かない）。PEGが実データにあれば実測値で示す）。割高・割安の判定はしない。',
       )
       break
     case 'value':
@@ -129,23 +131,25 @@ export function buildEmphasisHints(p: ReaderProfile): string[] {
 
   if (p.horizon === 'short' || p.tolerance === 'low' || p.capacity === 'tight') {
     hints.push(
-      '弱気シナリオと最大ドローダウンへの耐性を他のシナリオより厚く扱い、' +
-      '「弱気シナリオが実現しても現在の株価水準が正当化されるか」を明示的に論じる' +
-      '（強気シナリオを省略しない・強み+リスクの両面評価は維持する）。',
+      `最大ドローダウン（過去5年の実測）と「${OUTLOOK_SUB.broken}」を、順序は変えずに、節の目安の字数を超えない範囲で厚く扱う` +
+      '（前提が崩れたと読める数字の動きを、ユーザーが選んだ条件の閾値と実測値で丁寧に示す。' +
+      '強みを省略しない・強みとリスクの両面評価は維持する）。',
     )
   }
 
   if (p.horizon === 'long') {
+    // 長期の読者向けの一般論（複利・時間分散の説明）は指針から外した（2026-11-19 オーナー決定。
+    // 実際の AI で3回続けて書かれなかった）。代わりに実測の長期の推移を厚くする。将来に延ばさない歯止めは残す。
     hints.push(
-      `${dLabel('epsCagr3y')}・${dLabel('revenueCagr3y')}や複数期の長期トレンドを厚く扱い、` +
-      '複利効果・時間分散について一節を割く（将来の成長を保証する予言ではないという免責を必ず添える）。',
+      `${dLabel('epsCagr3y')}・${dLabel('revenueCagr3y')}や複数期の長期トレンド（実績）を節の目安の字数を超えない範囲で厚く扱う` +
+      '（この銘柄の実績の伸び率を将来に延ばして計算しない。この先の成長や株価を示すものではないと添える）。',
     )
   }
 
   if (p.tolerance === 'high') {
     hints.push(
-      '強気シナリオの上値余地やカタリストも積極的に取り上げる' +
-      '（弱気シナリオ・リスクの提示を省略しない）。',
+      `強みの根拠（実測値）と「${OUTLOOK_SUB.verify}」を節の目安の字数を超えない範囲で厚く扱い、` +
+      '業績や値動きの振れ幅（過去5年の最大ドローダウン・決算の推移の実測）も具体的に示す（リスクの提示を省略しない）。',
     )
   }
 
