@@ -45,7 +45,8 @@
 //
 //  - /learn の見た目（S-D4・2026-11-17。SPEC §2-E）: 面は必ず bg-card＋縁の線＋rounded-card（線の無い面が無い）／ボタン3種はピル・白い塗りは
 //    BUTTON_PRIMARY の1か所／選択チップ5か所は選択中に ring-1 ring-inset ring-brand・それ以外は bg-transparent hover:border-ink／
-//    札は rounded-field（無彩色は輪郭だけ）／入力欄は /trade と同じ形／等幅書体（font-mono）・旧い形・半透明が無い
+//    札は rounded-field（無彩色は輪郭だけ）／入力欄は /trade と同じ形／等幅書体（font-mono）・旧い形・半透明が無い／
+//    赤（-danger）は誤りの帯 RESULT_ERROR とプロ条件の入力の誤りの文だけ。条件の行を外す「削除」は副ボタン（--ink）で赤にしない（2026-11-23 オーナー決定）
 //
 // S-D1 で「残した／期待値を差し替えた／新しく足した」検査の一覧は、この検査の末尾の「情報:」行にも出す（reviewer 用）。
 
@@ -639,9 +640,24 @@ function learnChecks() {
   const pills = files.map(f => [f, countClass(src.get(f) ?? '', 'rounded-full')] as const).filter(([, n]) => n > 0)
   check('ピル（rounded-full）は押せるボタンだけ: page.tsx の BUTTON_BASE と ProConditionPicker の「削除」。札・チップ・MetricStrip・ExecutionPlanCard に無い（SPEC §2-G 11）',
     JSON.stringify(pills) === JSON.stringify([[PAGE, 1], ['components/analyze/ProConditionPicker.tsx', 1]]), JSON.stringify(pills))
-  check('「削除」ボタン: 副ボタンの形（rounded-full border border-border-input bg-transparent … hover:border-ink hover:bg-surface）・文字は --danger のまま',
-    (constOf(of('ProConditionPicker'), 'removeButtonClass') ?? '') === 'min-h-11 rounded-full border border-border-input bg-transparent px-4 text-small font-semibold text-danger transition-colors hover:border-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2',
-    constOf(of('ProConditionPicker'), 'removeButtonClass') ?? '無い')
+  // 2026-11-23 オーナー決定: 条件の行を外す「削除」は赤にしない（「＋ 条件を追加」で入れ直せる・保存した記録は消さない）。
+  // 赤（--danger）は入力の誤りと元に戻せない操作だけ（DESIGN.md §5-1・§6-1）。/learn に元に戻せない操作は無い
+  const removeCls = constOf(of('ProConditionPicker'), 'removeButtonClass') ?? ''
+  check('「削除」ボタン: 副ボタンの形（rounded-full border border-border-input bg-transparent … hover:border-ink hover:bg-surface）・文字は --ink（副ボタンと同じ）',
+    removeCls === 'min-h-11 rounded-full border border-border-input bg-transparent px-4 text-small font-semibold text-ink transition-colors hover:border-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2', removeCls || '無い')
+  check('「削除」ボタン: removeButtonClass に赤（-danger。hover: などの状態付きも）が無く、「削除」の2か所とも removeButtonClass を使う',
+    removeCls !== '' && !/danger/.test(removeCls) && count(of('ProConditionPicker'), 'className={removeButtonClass}') === 2, `${removeCls || '無い'}・使う所 ${count(of('ProConditionPicker'), 'className={removeButtonClass}')}`)
+  {
+    // 接頭辞（text / bg / border / ring …）も状態付き（hover:text-danger）も限定せずに数える（/trade・backfill の検査と同じ作り）
+    const DANGER = /(?<![\w])[a-z-]*-danger(?:-tint)?(?![\w-])/g
+    const reds = files.map(f => [f, ((src.get(f) ?? '').match(DANGER) ?? []).length] as const).filter(([, n]) => n > 0)
+    check('赤（-danger）は page.tsx の3か所だけ: 誤りの帯 RESULT_ERROR（bg-danger-tint・text-danger）とプロ条件の入力の誤りの文。components/analyze の部品には1つも無い',
+      JSON.stringify(reds) === JSON.stringify([[PAGE, 3]]), JSON.stringify(reds))
+    check('赤の使い先: RESULT_ERROR は role="alert" の失敗の知らせ3か所だけ・入力の誤りの文は {proCondition.error} を出す <p className="text-small text-danger max-w-[42rem]"> の1か所',
+      count(t, 'className={RESULT_ERROR}') === 3 && count(t, '<div role="alert" className={RESULT_ERROR}>') === 3 && count(t, 'RESULT_ERROR') === 4
+      && /\{'error' in proCondition && \(\s*<p className="text-small text-danger max-w-\[42rem\]">\s*\{proCondition\.error\}\s*<\/p>/.test(t),
+      `RESULT_ERROR ${count(t, 'RESULT_ERROR')}・role=alert ${count(t, '<div role="alert" className={RESULT_ERROR}>')}`)
+  }
 
   // 選択チップ（5か所）: 選択中は --brand の輪郭＋内側の ring、それ以外は面を塗らずホバーで輪郭が --ink
   const SEL = 'border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand'

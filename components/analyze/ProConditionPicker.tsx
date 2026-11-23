@@ -273,9 +273,9 @@ const fieldClass =
 // §6-1 文字ボタン（条件の追加＝補助の操作）
 const textButtonClass =
   'min-h-11 shrink-0 text-small font-semibold text-brand hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
-// §6-1 取り消し（副の形で文字が --danger）
+// §6-1 条件の行を外す「削除」（副ボタンの形・文字は --ink。赤にしない＝「＋ 条件を追加」で入れ直せる操作で、保存した記録は消さない。2026-11-23 オーナー決定）
 const removeButtonClass =
-  'min-h-11 rounded-full border border-border-input bg-transparent px-4 text-small font-semibold text-danger transition-colors hover:border-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
+  'min-h-11 rounded-full border border-border-input bg-transparent px-4 text-small font-semibold text-ink transition-colors hover:border-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
 
 export default function ProConditionPicker({ onConditionChange }: ProConditionPickerProps) {
   const uid = useId()
