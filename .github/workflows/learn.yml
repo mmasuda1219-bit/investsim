@@ -11,14 +11,18 @@
 # refresh-fundamentals の :15 のいずれとも重ならない :05 に置き、かつ米国引け後にしている。
 # 21:05 UTC は夏時間(EDT)なら17:05 ET、冬時間(EST)なら16:05 ET で、どちらも引け後にあたる。
 #
-# 【頻度＝学習頻度】
-# shouldLearnNow は「tickCount > lastLearnTickCount」なので、このcronの発火頻度が
-# そのまま学習頻度になる。まずは1日1回。速く学習を積みたい場合はここを増やす（Claude呼び出しが増える）。
+# 【平日の発火の頻度が学習頻度（土日の発火は掃除だけ）】
+# shouldLearnNow は「tickCount > lastLearnTickCount」なので、このcronの平日の発火頻度が
+# そのまま学習頻度になる（土日の発火は route が学習をせずに返す）。まずは1日1回。速く学習を積みたい場合はここを増やす（Claude呼び出しが増える）。
 name: learn
 
 on:
   schedule:
     - cron: '5 21 * * 1-5' # 米国引け後（EDT 17:05 / EST 16:05 ET）
+    # 土日の発火は、プライバシーポリシー9章「記録した日から30日で消します」の裏付け（毎日の掃除）のためだけ。
+    # /api/cron/learn は、AIレポートの回数の記録（IP アドレス入り）の古い行を消したあと、NY の曜日が土日なら
+    # 学習をせずに返す（{ skipped: 'weekend' }）。土日は Claude を呼ばないので AI 費用はかからない。
+    - cron: '5 21 * * 0,6' # 土日（掃除だけ・学習なし）
   workflow_dispatch: {}      # 手動発火（動作確認用）
 
 jobs:

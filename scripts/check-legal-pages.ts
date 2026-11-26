@@ -15,12 +15,16 @@
 //  (10) lib/features.ts の LAB_CRITIQUE_AI が false のまま
 //  (11) 日付: REVISED_AT が入っているのに ESTABLISHED_AT が null なら落とす・null でない値は 'YYYY-MM-DD'
 //  (12) metadata: 2ページの title・description が仕様の文字と一致・robots を書いていない
+//  (13) 公開前の仕上げ（2026-11-24 legal-compliance 改訂案）の文を固定: PP 2章(4)・5章の表とリンク3本・6章の例外・
+//       8章の Supabase／Google の2行・9章の IP の保存期間、terms 第17条2項。外部リンクに target を付けない。
+//       同日の reviewer・legal-compliance の最終の文: 5章の見出しと前置き（「あなたを特定できる情報は送りません」が無い）・
+//       5章の Google の箇条・6章の一緒に送るもの・7章の検索欄・8章の Cookie の用途と Supabase の行
 
 import fs from 'fs'
 import path from 'path'
 import { spawnSync } from 'child_process'
 import { DISCLAIMER_TEXT } from '../components/ui/Disclaimer'
-import { LAB_CRITIQUE_AI } from '../lib/features'
+import { LAB_CRITIQUE_AI, SHOW_LAB_9983 } from '../lib/features'
 import {
   PRIVACY_REVISED_AT,
   PRIVACY_ESTABLISHED_AT,
@@ -181,6 +185,105 @@ console.log('(12) metadata')
     check(`${PAGES[k]}: description が仕様どおり`, meta.includes(`description: '${SPEC[k].description}'`))
     check(`${PAGES[k]}: robots を書いていない（検索に載ってよい）`, !/\brobots\b|noindex/.test(src[k]))
   }
+}
+
+console.log('(13) 公開前の仕上げの文（2026-11-24）')
+{
+  const pp = src.privacy
+  const tm = src.terms
+
+  // 2章(4): 「集めていないもの」から 3章の見出しまで
+  const s24 = pp.slice(pp.indexOf('(4) 集めていないもの'), pp.indexOf('3. 何に使うか'))
+  const STUDY_LINE = '「学ぶ」の画面のメモ欄に書いた文は、<strong>保存も送信もしません</strong>（その画面を閉じると消えます）。'
+  check('PP に「トップページの入力欄」が無い', !pp.includes('トップページの入力欄'))
+  // 「学ぶ」を戻す日（SHOW_LAB_9983=true）は、同じコミットで STUDY_LINE を戻す取り決め（app/privacy/page.tsx の先頭の注釈）
+  check(
+    `PP 2章(4): 「学ぶ」のメモ欄の1行は SHOW_LAB_9983（いま ${SHOW_LAB_9983}）と同じ向き（見せていない間は書かない・戻す日に戻す）`,
+    s24.includes(STUDY_LINE) === SHOW_LAB_9983 && s24.includes('「学ぶ」') === SHOW_LAB_9983,
+  )
+  check(`PP 2章(4): 箇条は ${SHOW_LAB_9983 ? 3 : 2} つ`, (s24.match(/<li>/g) ?? []).length === (SHOW_LAB_9983 ? 3 : 2))
+
+  // 5章の表
+  check('PP 5章の表: 見出しの4つ目が「関係する国・地域」', pp.includes("'任せている事業者', '任せていること', '扱う情報', '関係する国・地域'") && !pp.includes('情報がある国・地域'))
+  check("PP 5章の表: Supabase の名が 'Supabase Pte. Ltd.'", pp.includes("name: 'Supabase Pte. Ltd.'") && !pp.includes('Supabase, Inc.'))
+  check('PP 5章の表: Supabase の国・地域（シンガポール・ドイツ・アメリカ）',
+    pp.includes("'シンガポール共和国（事業者の所在地）・ドイツ連邦共和国（情報を保存するサーバー。フランクフルト）・アメリカ合衆国（事業者がさらに任せている先の一部）'"))
+  check('PP 5章の表: Vercel の国・地域',
+    pp.includes("'アメリカ合衆国（事業者の所在地。サーバーでの処理は、初期設定ではワシントン D.C.。配信は世界各地の拠点を通ります）'"))
+  check('PP 5章: 取得先に送るもの（検索欄に入力した語）',
+    pp.includes('本サービスのサーバーから、銘柄コードと日付（銘柄を検索したときは、検索欄に入力した語）だけを送って取得します。'))
+
+  // 5章の見出し・前置き・Google の箇条（reviewer・legal-compliance の最終の文）
+  check('PP 5章の見出し: 「…（委託）と、関係する国」', pp.includes('>5. 外部の事業者に任せていること（委託）と、関係する国</H2>') && !pp.includes('情報がある国'))
+  check('PP 5章の前置き: 「次の相手とも通信します。送るものは、それぞれの項目に書いたものだけです。」',
+    pp.includes('このほか、本サービスは次の相手とも通信します。送るものは、それぞれの項目に書いたものだけです。'))
+  // 検索欄の語や IP が送られるので、「特定できる情報は送らない」とは言い切らない（3章3項の「探すときに…送りません」は別の文で、残す）
+  {
+    const s5 = pp.slice(pp.indexOf('>5. 外部の事業者に任せていること'), pp.indexOf('6. AI（人工知能）への送信について'))
+    check('PP 5章に「あなたを特定できる情報は送りません」が無い', s5.length > 0 && !s5.includes('あなたを特定できる情報は送りません') && !s5.includes('特定できる情報は送'))
+  }
+  check('PP 5章の Google の箇条: 末尾に8章への案内',
+    pp.includes('<strong>Google</strong>: ログインの手続きは、あなたと Google との間で行われます。画面右上のプロフィール画像は、あなたのブラウザが Google から直接読み込みます。このときにあなたのブラウザから送られる情報は、8章のとおりです。'))
+
+  // 5章「外国での取扱いについて」とリンク3本
+  check('PP 5章「外国での取扱いについて」の書き出し',
+    pp.includes('<strong>外国での取扱いについて</strong>: 上の表の国は、すべて日本の外にあります。それぞれの国の個人情報の保護に関する制度を把握したうえで、11章の安全管理の措置をとっています。表の事業者は、それぞれが公表している規約とデータの保護の方針にもとづいて情報を扱っています。ドイツ連邦共和国は EU（欧州連合）の加盟国で、EU は、個人情報保護委員会が日本と同等の水準の制度を持つ地域として指定しています（<a '))
+  const LINKS = [
+    ['https://www.ppc.go.jp/enforcement/cooperation/cooperation/310123/', '日EU間の相互の円滑な個人データ移転を図る枠組み発効'],
+    ['https://www.ppc.go.jp/enforcement/infoprovision/laws/offshore_report_singapore/', '外国制度（シンガポール共和国）'],
+    ['https://www.ppc.go.jp/enforcement/infoprovision/laws/offshore_report_america/', '外国制度（アメリカ合衆国）'],
+  ] as const
+  // 正規表現を使わず、<a href="URL" の後ろ（属性は何でもよい）に >ラベル</a> が続くことを文字列で見る
+  for (const [url, label] of LINKS) {
+    const i = pp.indexOf(`<a href="${url}"`)
+    const close = i >= 0 ? pp.indexOf('>', i) : -1
+    check(`PP 5章のリンク: ${url}（「${label}」）`, i >= 0 && pp.startsWith(`>${label}</a>`, close))
+  }
+  check('PP 5章: リンクの後ろの文（「）で確認できます。」で終わる）',
+    pp.includes('シンガポール共和国とアメリカ合衆国の制度の概要は、個人情報保護委員会が公表している外国の制度の調査結果（<a ') && pp.includes('外国制度（アメリカ合衆国）</a>）で確認できます。'))
+  {
+    const anchors = pp.match(/<a\b[^>]*>/g) ?? []
+    check('PP の <a> は3本だけで、どれも www.ppc.go.jp（個人情報保護委員会）', anchors.length === 3 && anchors.every(a => a.includes('href="https://www.ppc.go.jp/')), `${anchors.length} 本`)
+    check('2ページとも外部リンクに target を付けない（同じタブ）', !/\btarget=/.test(pp) && !/\btarget=/.test(tm))
+    check('PP の外部リンクの色は既存のトークン（text-brand）', anchors.every(a => /\btext-brand\b/.test(a)))
+  }
+
+  // 6章の例外
+  check('PP 6章の例外: 送るものの全部（初期資金の額・株価／決算／ニュースの見出し・市場全体の指標・計算の結果・AI の売買の記録と教訓）',
+    pp.includes('「くらべる」で「AIレポート生成」を押したときは、レポートを作るために、<strong>選んだ銘柄・選んだ条件・入力した仮想の初期資金の額と、任意の4つの質問（投資期間など）で選んだ答え</strong>を、次の情報と一緒に、外部の AI（Anthropic, PBC・アメリカ合衆国）に送ります: その銘柄の公開されている株価・決算・ニュースの見出し、市場全体の指標（S&P500・VIX・米国の金利など）、選んだ条件を過去の株価に当てた計算の結果、このサイトの AI の売買の記録と、そこから AI がまとめた教訓。これらは、あなたについての情報ではありません。お名前・メールアドレス・アカウントの番号・IP アドレス・あなたが書いた文は送りません。'))
+
+  // 7章
+  check('PP 7章: お願いの対象に銘柄の検索欄を含む',
+    pp.includes('理由などを書く欄や、銘柄の検索欄には、<strong>ご自身や他人のお名前・住所・電話番号・口座番号など、人を特定できることを書かないでください。</strong>'))
+
+  // 8章の Cookie の用途（ログインの手続きにも使う。@supabase/ssr の PKCE が sb-…-code-verifier を置くため）
+  check('PP 8章の Cookie: 「ログインの手続きと、ログインした状態を保つためのものだけ」',
+    pp.includes('は、<strong>ログインの手続きと、ログインした状態を保つためのものだけ</strong>を使っています（名前が <code className="font-mono">sb-</code> で始まるもの）。'))
+
+  // 8章の2行
+  check('PP 8章「ブラウザから外部に送られる情報」の前置き',
+    pp.includes('<strong>ブラウザから外部に送られる情報</strong>: 本サービスの画面では、あなたのブラウザが次の相手と直接通信します。どちらも本サービスを提供するために使っているもので、広告や解析のための送信はありません。'))
+  check('PP 8章: Supabase の行',
+    pp.includes('<strong>Supabase</strong>（5章の表の事業者）: ログインを始めるとき、ログインした状態を確かめるとき、ログアウトするとき。送られるのは、ログインのための情報（ログインの Cookie に入っている番号など）と、通信に必ず伴う情報（IP アドレス・ブラウザの種類など）です。'))
+  check('PP 8章: Google の行',
+    pp.includes('<strong>Google</strong>（Google LLC・アメリカ合衆国）: ログインしているとき、画面右上にプロフィール画像を表示するため。送られるのは、画像の URL と、通信に必ず伴う情報（IP アドレス・ブラウザの種類など）です。どの画面から読み込んだか（参照元）は送らない設定にしています。'))
+  {
+    const s8 = pp.slice(pp.indexOf('<strong>ブラウザから外部に送られる情報</strong>'), pp.indexOf('9. どのくらい保存するか'))
+    check('PP 8章: 2行は入れ子の <ul className="list-disc pl-6 mt-1 space-y-1"> の中（6章の入れ子と同じ見た目）',
+      /広告や解析のための送信はありません。\s*<ul className="list-disc pl-6 mt-1 space-y-1">\s*<li>\s*<strong>Supabase<\/strong>[\s\S]*?<\/li>\s*<li>\s*<strong>Google<\/strong>[\s\S]*?<\/li>\s*<\/ul>/.test(s8))
+  }
+
+  // 9章
+  check('PP 9章: IP の保存期間（委託先の控え）',
+    pp.includes('<strong>AIレポートの回数の記録（IP アドレス）</strong>: 記録した日から30日で消します（委託先の控え（バックアップ）に残った分は、委託先が定める期間で消えます）。'))
+
+  // terms 第17条2項
+  check('terms 第17条2項: 「法令で定める管轄裁判所のほか、横浜地方裁判所も」',
+    tm.includes('<li>本サービスについて争いが生じたときは、法令で定める管轄裁判所のほか、横浜地方裁判所も第一審の管轄裁判所とします。</li>'))
+  check('terms 第17条: 専属にしない（「専属」「横浜地方裁判所を第一審」が無い）', !tm.includes('専属') && !tm.includes('横浜地方裁判所を第一審'))
+
+  // 本文そのものには穴が無い（残ってよいのは lib/legal/dates.ts の公開日だけ）
+  check('2ページの本文に【 】が無い（残る穴は公開日だけ）', !pp.includes('【') && !tm.includes('【'))
 }
 
 console.log(`\nPASS ${passed} 件${failed ? `・FAIL ${failed} 件` : ''}`)

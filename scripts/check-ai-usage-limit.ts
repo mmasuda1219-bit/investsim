@@ -10,6 +10,8 @@
 // - 掃除が失敗しても判定は通る（AIレポートを止めない）
 // - 掃除は成否を問わず10分は再試行しない・同時の呼び出しは1回の掃除を共有する
 // - 未来の day が渡っても、今日の行は消さない（基準日は req.day と今日の早いほう）
+// - 1日1回動く cron（app/api/cron/learn・.github/workflows/learn.yml）が、認証の後で pruneOldUsage(nyDate()) を呼ぶ（静的・2026-11-24）
+// - learn.yml は土日も発火し（掃除を毎日動かすため）、route は土日（NY の曜日・isNyWeekend）なら掃除だけして学習せずに返す
 //
 // ネットワーク・Supabase不要。SUPABASE_SERVICE_ROLE_KEY を明示的に外して、
 // ファイルstore経路（ローカル開発と同じ経路）を検証する。
@@ -22,7 +24,7 @@ import path from 'path'
 import os from 'os'
 import {
   consumeAiQuota, limitFromEnv, clientIp, nyDate, retentionCutoff, RETENTION_DAYS,
-  pruneOldUsage, PRUNE_RETRY_MS, __resetPruneStateForTest,
+  pruneOldUsage, PRUNE_RETRY_MS, __resetPruneStateForTest, isNyWeekend,
 } from '../lib/ai-usage/limit'
 
 // hasServiceRole() も storePath() も «呼び出し時» に読むので、import後に環境を整えてよい。
@@ -301,6 +303,82 @@ async function main() {
     check("from('ai_usage_counters').delete().lte('day', cutoff) で消す",
       /\.from\('ai_usage_counters'\)\s*\.delete\(\)\s*\.lte\('day', cutoff\)/.test(src))
     check('打ち切り（abortSignal）を付けている', /\.abortSignal\(ctrl\.signal\)/.test(src))
+  }
+
+  console.log('毎日の掃除 — 1日1回動く cron（/api/cron/learn）が pruneOldUsage を呼ぶ（静的・/privacy 9章の「30日」の裏付け）')
+  {
+    // AIレポートが30日以上1回も使われなくても IP の行が残らないよう、毎日の cron からも消す（2026-11-24）。
+    // 注釈を落としてから見る（注釈に書いた語を「呼んでいる」と誤検知しないため）。
+    const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/[^\n]*/g, '$1')
+    const route = strip(fs.readFileSync(path.join(originalCwd, 'app', 'api', 'cron', 'learn', 'route.ts'), 'utf8'))
+    const yml = fs.readFileSync(path.join(originalCwd, '.github', 'workflows', 'learn.yml'), 'utf8')
+    const imp = /import\s*\{([^}]*)\}\s*from\s*'@\/lib\/ai-usage\/limit'/.exec(route)?.[1] ?? ''
+    check("route が '@/lib/ai-usage/limit' から pruneOldUsage と nyDate を import している",
+      /\bpruneOldUsage\b/.test(imp) && /\bnyDate\b/.test(imp), `import={${imp}}`)
+    const calls = route.match(/\bpruneOldUsage\s*\(/g) ?? []
+    check('pruneOldUsage(nyDate()) を1回だけ呼ぶ（日付の基準は consumeAiQuota と同じ nyDate）',
+      calls.length === 1 && /await pruneOldUsage\(nyDate\(\)\)/.test(route), `calls=${calls.length}`)
+    const iAuth = route.indexOf('if (!authorized(req))')
+    const iPrune = route.indexOf('pruneOldUsage(nyDate())')
+    const iWork = route.indexOf('listLearnTargets(')
+    check('認証（CRON_SECRET の確認）の後・本来の仕事（学習）の前に呼ぶ', iAuth >= 0 && iPrune > iAuth && iWork > iPrune,
+      `auth=${iAuth} prune=${iPrune} work=${iWork}`)
+    check('掃除の失敗を握る（try/catch の中で呼び、catch は記録だけで return も throw もしない）',
+      /try\s*\{\s*await pruneOldUsage\(nyDate\(\)\)\s*\}\s*catch\s*\(err\)\s*\{\s*console\.error\([^\n]*\)\s*\}/.test(route))
+    // schedule の行（注釈の行は「#」で始まるので拾わない）。5つ目の欄が曜日
+    const crons = [...yml.matchAll(/^\s*-\s*cron:\s*'([^']+)'/gm)].map(m => m[1])
+    const dowOf = (c: string) => c.trim().split(/\s+/)[4] ?? ''
+    const coversWeekend = (dow: string) => {
+      if (dow === '*') return true
+      const days = new Set<number>()
+      for (const part of dow.split(',')) {
+        const m = /^(\d)(?:-(\d))?$/.exec(part)
+        if (!m) continue
+        for (let i = Number(m[1]); i <= Number(m[2] ?? m[1]); i++) days.add(i % 7)
+      }
+      return days.has(0) && days.has(6)
+    }
+    check('learn.yml が /api/cron/learn を叩き、平日の行（5 21 * * 1-5）はそのまま',
+      yml.includes('/api/cron/learn"') && crons.includes('5 21 * * 1-5'), `crons=${JSON.stringify(crons)}`)
+    check('learn.yml の schedule に土日も動く行がある（0,6 または毎日）＝掃除が毎日動く',
+      crons.some(c => coversWeekend(dowOf(c))), `crons=${JSON.stringify(crons)}`)
+    check('learn.yml の発火は1日1回（どの行も同じ時刻・曜日が重ならず7日ぶん）', (() => {
+      const all: number[] = []
+      for (const c of crons) {
+        if (!c.startsWith('5 21 * * ')) return false
+        const dow = dowOf(c)
+        for (const part of dow === '*' ? ['0-6'] : dow.split(',')) {
+          const m = /^(\d)(?:-(\d))?$/.exec(part)
+          if (!m) return false
+          for (let i = Number(m[1]); i <= Number(m[2] ?? m[1]); i++) all.push(i % 7)
+        }
+      }
+      return all.length === 7 && new Set(all).size === 7
+    })(), `crons=${JSON.stringify(crons)}`)
+
+    // 土日は掃除だけして返す（学習＝Claude の呼び出しをしない）
+    // 21:05 UTC は NY の同じ日の夕方（EDT 17:05 / EST 16:05）。2026-11-21 は土曜。
+    check('isNyWeekend: 土曜（2026-11-21 21:05Z）は true', isNyWeekend(new Date('2026-11-21T21:05:00Z')) === true)
+    check('isNyWeekend: 日曜（2026-11-22 21:05Z）は true', isNyWeekend(new Date('2026-11-22T21:05:00Z')) === true)
+    check('isNyWeekend: 月曜（2026-11-23 21:05Z）は false', isNyWeekend(new Date('2026-11-23T21:05:00Z')) === false)
+    check('isNyWeekend: 金曜（2026-11-20 21:05Z）は false', isNyWeekend(new Date('2026-11-20T21:05:00Z')) === false)
+    check('isNyWeekend: 夏時間の土曜（2026-07-04 21:05Z）も true・金曜（07-03）は false',
+      isNyWeekend(new Date('2026-07-04T21:05:00Z')) === true && isNyWeekend(new Date('2026-07-03T21:05:00Z')) === false)
+    check('isNyWeekend: UTC でなく NY の曜日で見る（UTC 土曜 03:00 は NY の金曜の夜＝false）',
+      isNyWeekend(new Date('2026-11-21T03:00:00Z')) === false)
+    // 夏時間の切り替わりの日（どちらも日曜）と、UTC では日付が変わっている土曜の深夜
+    check('isNyWeekend: 夏時間が始まる日曜（2026-03-08 21:05Z）は true', isNyWeekend(new Date('2026-03-08T21:05:00Z')) === true)
+    check('isNyWeekend: 夏時間が終わる日曜（2026-11-01 21:05Z）は true', isNyWeekend(new Date('2026-11-01T21:05:00Z')) === true)
+    check('isNyWeekend: NY の土曜 23:30（2026-11-22 04:30Z）は true', isNyWeekend(new Date('2026-11-22T04:30:00Z')) === true)
+    check("route が isNyWeekend を '@/lib/ai-usage/limit' から import している", /\bisNyWeekend\b/.test(imp), `import={${imp}}`)
+    const iWeekend = route.indexOf('if (isNyWeekend())')
+    check('route は 認証 → 掃除 → 土日の判定 → 学習 の順（土日も掃除はする・学習の前に返す）',
+      iAuth >= 0 && iPrune > iAuth && iWeekend > iPrune && iWork > iWeekend,
+      `auth=${iAuth} prune=${iPrune} weekend=${iWeekend} work=${iWork}`)
+    check("土日は学習せずに { processed: 0, results: [], skipped: 'weekend' } を返す",
+      /if \(isNyWeekend\(\)\)\s*\{\s*return NextResponse\.json\(\{ processed: 0, results: \[\], skipped: 'weekend' \}\)\s*\}/.test(route))
+    check('学習（listLearnTargets・runLearnTick）の呼び出しは土日の判定より後にしか無い',
+      iWeekend >= 0 && !/\b(?:listLearnTargets|runLearnTick)\s*\(/.test(route.slice(route.indexOf('async function handle'), iWeekend)))
   }
 }
 
