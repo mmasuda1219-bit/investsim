@@ -39,9 +39,12 @@
 //    系列5色（you / ai / master / baseline / earnings）は変えていない。StockChart のローソク足は
 //    上げ＝中空（面 --card・輪郭 --ink）／下げ＝--ink-2 の塗り
 //
-//  - /trade の見た目（S-D3・2026-11-17。SPEC §2-E）: 面は bg-card＋縁の線＋rounded-card＋p-5 sm:p-6／白い塗りは記録ボタン
-//    （h-14 rounded-full）の1つだけ／銘柄チップと ▲買う・▼売る の選択中は白塗りでなく --brand-tint＋--brand の輪郭で aria-pressed を持つ／
-//    入力欄は rounded-field・bg-background・輪郭 --border-input（誤りだけ --danger）／LoginLink は副ボタン／旧い形（rounded-xl・bg-panel…）が無い
+//  - /trade の見た目（S-D3・2026-11-17。SPEC §2-E → 2026-12-04 作り直し・docs/design/trade-2026-12-04/SPEC.md）: 面は trade.module.css の .face
+//    （--card＋縁の線＋角丸 20px＋上端の光沢。影・すりガラスなし）が2枚／白い塗りは記録ボタン（h-14 rounded-full）の1つだけ／
+//    ▲買う・▼売る の選択中は白塗りでなく --brand-tint＋--brand の輪郭で aria-pressed を持つ／銘柄チップ（PRESET）は無い・最初は空で始める／
+//    入力欄は rounded-field・bg-background・輪郭 --border-input（誤りだけ --danger）／LoginLink は副ボタン／旧い形（rounded-xl・bg-panel…）が無い／
+//    光の玉は h1 を包む .titleGlow の疑似要素だけ（藍 .40・水色 .16 まで・色はホームと同じ2つ）／12px 未満が無い／理由の欄のヒントは clip-path で隠す
+//    （display: none にしない）／法務の2文は一字そのまま・12px 以上・--ink-2／書体は /trade の中だけパソコンの標準書体（D2）
 //
 //  - /learn の見た目（S-D4・2026-11-17。SPEC §2-E）: 面は必ず bg-card＋縁の線＋rounded-card（線の無い面が無い）／ボタン3種はピル・白い塗りは
 //    BUTTON_PRIMARY の1か所／選択チップ5か所は選択中に ring-1 ring-inset ring-brand・それ以外は bg-transparent hover:border-ink／
@@ -440,8 +443,10 @@ function routeChecks() {
 
 function tradeChecks() {
   // S-D3（2026-11-17。正は docs/design/home-2026-11-14/SPEC.md §2-E「共通」「S-D3 /trade」・§2-D 8 の持ち越し一覧）。
-  // 見た目の値だけを固定する。欄の数・文言・字の段階・法務の注記は check-trade-reason / check-headings / check-signals-undecidable が見る。
-  console.log('■ /trade の見た目（S-D3・app/trade/page.tsx）')
+  // 2026-12-04 に画面を作り直した（正は docs/design/trade-2026-12-04/SPEC.md）: 面・見出し・株価の行・法務の1行は
+  // app/trade/trade.module.css が持つ。銘柄チップ・説明文・注意色の帯・残高の行は消した。定数（FIELD・SECONDARY・SELECTED・REASON_SKIN…）は変えていない。
+  // 欄の数・問いの文言は check-trade-reason / check-headings / check-signals-undecidable が見る。
+  console.log('■ /trade の見た目（S-D3 → 2026-12-04 作り直し・app/trade/page.tsx と app/trade/trade.module.css）')
   const t = stripTsComments(read('app/trade/page.tsx'))
   const count = (s: string, sub: string) => s.split(sub).length - 1
   /** const NAME = '…' の中身（1行の文字列リテラル） */
@@ -455,15 +460,26 @@ function tradeChecks() {
   // 使うクラスの色名・角丸が @theme inline に実在する（無い名前を書くと Tailwind は黙って何も出さない）
   const themeDecl = declarations(cssBlock(stripCssComments(read('app/globals.css')), '@theme inline') ?? '')
   const NEEDED = ['--color-card', '--color-background', '--color-surface', '--color-border', '--color-border-input', '--color-ink', '--color-ink-2', '--color-muted',
-    '--color-brand', '--color-brand-strong', '--color-brand-tint', '--color-on-brand', '--color-focus', '--color-danger', '--color-warning-ink', '--color-warning-tint',
+    '--color-brand', '--color-brand-strong', '--color-brand-tint', '--color-on-brand', '--color-focus', '--color-danger', '--color-warning-ink', '--color-success',
     '--radius-field', '--radius-card', '--shadow-float']
   const missing = NEEDED.filter(n => !themeDecl.has(n))
   check('/trade が使う色・角丸・影の名前が @theme inline に実在する（bg-brand-tint・border-border-input・rounded-field ほか）', missing.length === 0, missing.join(', '))
 
-  // 面: 縁の線と対（--card と地の差は 1.10）。角丸 20px・余白 p-5 sm:p-6
-  check('面: FACE は p-5 sm:p-6 rounded-card bg-card border border-border', constOf('FACE') === 'p-5 sm:p-6 rounded-card bg-card border border-border', constOf('FACE') ?? '無い')
-  const sections = [...t.matchAll(/<section className=\{(FACE|\x60\$\{FACE\} [^\x60]*\x60)\}>/g)].map(m => m[1])
-  check('面: <section> は3つとも FACE（銘柄・現在値・あなたの判断）', count(t, '<section') === 3 && sections.length === 3, `section ${count(t, '<section')} 個・FACE ${sections.length} 個`)
+  // 面（2026-12-04・docs/design/trade-2026-12-04/SPEC.md §3）: 縁の線と対（--card と地の差は 1.10）。角丸 20px・上端の光沢。
+  // 見た目は app/trade/trade.module.css の .face が持つ（定数 FACE は消した）
+  const mod = stripCssComments(read('app/trade/trade.module.css'))
+  const face = cssBlock(mod, '.face') ?? ''
+  check('面: 定数 FACE は無い・.face は --card＋1px --border＋角丸 var(--r-card)（20px）＋上端の光沢（--ink 5% → 透明 160px）',
+    constOf('FACE') === null && !/\bFACE\b/.test(t) && face.includes('border: 1px solid var(--border);') && face.includes('border-radius: var(--r-card);') && mod.includes('--r-card: 20px;')
+    && face.includes('background: linear-gradient(to bottom, color-mix(in srgb, var(--ink) 5%, transparent) 0, transparent 160px), var(--card);'), face.replace(/\s+/g, ' '))
+  check('面: .face は overflow・box-shadow・transform・isolation を持たない（検索の候補を切らない・影を使わない）。重なりの順は .pick（z-index 2）＞ .decide（z-index 1）',
+    face.length > 0 && !/overflow|box-shadow|transform|isolation/.test(face) && face.includes('position: relative;') && /\.pick \{\s*z-index: 2;\s*\}/.test(mod) && /\.decide \{\s*z-index: 1;\s*\}/.test(mod))
+  check('面: <section> は2つ（銘柄・あなたの判断）で、名前は aria-label が持つ（h2 は置かない）',
+    count(t, '<section') === 2 && t.includes('<section aria-label="銘柄" className={\x60${s.face} ${s.pick}\x60}>') && t.includes('<section aria-label="あなたの判断" className={\x60${s.face} ${s.decide}\x60}>') && count(t, '<h2') === 0,
+    `section ${count(t, '<section')} 個・h2 ${count(t, '<h2')} 個`)
+  check('横幅を広げやすい作り: 2枚の面は .grid（grid-template-columns: minmax(0, 1fr)・最大幅 var(--col)）・--col は .page に 680px・株価の行はコンテナクエリ（.face が container-type: inline-size・@container (min-width: 480px)）',
+    /\.grid \{[^}]*grid-template-columns: minmax\(0, 1fr\);[^}]*max-width: var\(--col\);/.test(mod) && (cssBlock(mod, '.page') ?? '').includes('--col: 680px;') && (cssBlock(mod, '.page') ?? '').includes('--head-max: 960px;')
+    && face.includes('container-type: inline-size;') && mod.includes('@container (min-width: 480px) {') && t.includes('<div className={s.grid}>'))
   const old = ['rounded-xl', 'rounded-lg', 'rounded-md', 'bg-panel', 'bg-accent', 'text-on-accent', 'shadow-xl', 'hover:bg-border'].filter(c => hasClass(t, c))
   check('旧い形（rounded-xl / rounded-lg / bg-panel / bg-accent / shadow-xl / hover:bg-border）が残っていない', old.length === 0, old.join(', '))
 
@@ -477,18 +493,17 @@ function tradeChecks() {
   check('副ボタン: SECONDARY は rounded-full border border-border-input bg-transparent text-ink hover:border-ink hover:bg-surface',
     SECONDARY === 'rounded-full border border-border-input bg-transparent text-ink hover:border-ink hover:bg-surface', SECONDARY || '無い')
 
-  // 銘柄チップ
-  const chip = t.slice(t.indexOf('{PRESET.map(s => ('), t.indexOf('<form'))
-  check('銘柄チップ: aria-pressed={symbol === s} を持つ', chip.includes('aria-pressed={symbol === s}'))
-  check('銘柄チップ: 角丸は rounded-field・選択中は SELECTED・それ以外は border border-border-input text-ink-2 hover:text-ink hover:border-ink',
-    chip.includes('px-3 py-1.5 rounded-field text-sm font-medium') && chip.includes("symbol === s ? SELECTED : 'border border-border-input text-ink-2 hover:text-ink hover:border-ink'") && !chip.includes('rounded-full'))
-  check('銘柄チップ: 白塗り（bg-brand / text-on-brand）を持たない・キーボードの枠（FOCUS_RING）を持つ', !hasClass(chip, 'bg-brand') && !hasClass(chip, 'text-on-brand') && chip.includes('${FOCUS_RING}'))
+  // 銘柄チップは消した（2026-12-04 オーナー決定。入口に並べた数銘柄と最初の AAPL が「推奨」に見える）。最初は空で始める（D1）
+  check('銘柄チップ: PRESET が無い（定数・map・aria-pressed={symbol === s} のどれも残っていない）', !/\bPRESET\b/.test(t) && !t.includes('aria-pressed={symbol === s}') && !t.includes('symbol === s ? SELECTED'))
+  check("最初の銘柄: 引き継ぎ（?symbol=）が無ければ空で始める（useState(handedOver || '')）。銘柄が空なら株価を取りに行かず状態を空に戻す・'AAPL' の決め打ちが無い",
+    t.includes("useState(handedOver || '')") && !t.includes("'AAPL'") && /if \(!symbol\) \{\s*setLoading\(false\); setQuote\(null\); setQuoteError\(null\); setListed\(null\)\s*return\s*\}/.test(t) && t.includes("params.get('symbol')"))
 
   // ▲買う／▼売る
   const side = t.slice(t.indexOf("{(['buy', 'sell'] as const).map(a => ("), t.indexOf('<label htmlFor="shares"'))
   check('▲買う／▼売る: flex-1 h-12 rounded-full・aria-pressed={action === a}・選択中 SELECTED／それ以外 SECONDARY（緑・赤・白で塗らない）・文字「選択中」',
     side.includes('flex-1 h-12 rounded-full ') && side.includes('aria-pressed={action === a}') && side.includes('action === a ? SELECTED : SECONDARY')
     && !/success|danger/.test(side) && !hasClass(side, 'bg-brand') && side.includes('選択中</span>'))
+  check('▲買う／▼売る: role="group" aria-label="買うか売るか" で包む', t.includes('<div role="group" aria-label="買うか売るか" className="flex gap-2">\n') || /<div role="group" aria-label="買うか売るか" className="flex gap-2">\s*\{\(\['buy', 'sell'\] as const\)\.map/.test(t))
 
   // 記録ボタン（主ボタン・1画面に1つ）
   const submitBtn = templateAfter(/disabled=\{!canTrade\}\s*onClick=\{submit\}/)
@@ -496,6 +511,20 @@ function tradeChecks() {
     submitBtn.startsWith('w-full h-14 rounded-full ') && submitBtn.includes('bg-brand text-on-brand enabled:hover:bg-brand-strong enabled:active:translate-y-px') && !hasClass(submitBtn, 'h-12') && !hasClass(submitBtn, 'rounded-card'), submitBtn)
   check('記録ボタン: 押せないときは disabled:bg-surface disabled:text-muted disabled:border disabled:border-border',
     ['disabled:bg-surface', 'disabled:text-muted', 'disabled:border', 'disabled:border-border', 'disabled:cursor-not-allowed'].every(c => submitBtn.split(' ').includes(c)) && submitBtn.includes('${FOCUS_RING}'), submitBtn)
+  // 押せない理由（2026-12-04）: ボタンの下に1行・先に当てはまるものを1つだけ。ボタンと aria-describedby で結ぶ
+  check('記録ボタン: 押せない理由は下の1行（<p id="trade-block">）で、ボタンの aria-describedby が disabled の直前にある',
+    /aria-describedby=\{\[showBlock && 'trade-block', sharesShort && 'shares-err'\]\.filter\(Boolean\)\.join\(' '\) \|\| undefined\}\s*disabled=\{!canTrade\}\s*onClick=\{submit\}/.test(t) && t.includes('{showBlock && <p id="trade-block" className={s.note}>{blockReason}</p>}'))
+  {
+    // 判定は lib/trade/trade-state.ts の純粋な関数に出した（レビュー S1）。順序と組み合わせは scripts/check-trade-state.ts が動かして確かめる。
+    // ここでは「3文がその関数に1回ずつあり、画面は文を自分で持たない」ことだけを見る
+    const REASONS = ['銘柄を選ぶと記録できます。', '株数を1以上にすると記録できます。', '必須の問いを埋めると記録できます。理由のない取引は記録しません。']
+    const state = stripTsComments(read('lib/trade/trade-state.ts'))
+    check('記録ボタン: 押せない理由の3文（銘柄 → 株数 → 必須の問い）は lib/trade/trade-state.ts に1回ずつ・app/trade/page.tsx は文を自分で持たない',
+      REASONS.every(r => count(state, `'${r}'`) === 1 && count(t, r) === 0) && exists('scripts/check-trade-state.ts'))
+  }
+  check("記録の成否: role=\"status\"・成功は text-success に文字リンク {labelOf('/review')} →・失敗は text-danger（残高の行は置かない）",
+    t.includes("<p role=\"status\" className={\x60text-sm leading-normal text-center ${result.ok ? 'text-success' : 'text-danger'}\x60}>") && t.includes("{result.ok && <Link href=\"/review\" className=\"text-brand hover:text-brand-strong ml-2\">{labelOf('/review')} →</Link>}")
+    && !t.includes('仮想の残高') && !t.includes('portfolio.cash'))
 
   // 入力欄（輪郭は 3:1 以上の --border-input。--border は 1.55 で部品の輪郭に足りない＝SPEC §2-D 8）
   const FIELD = constOf('FIELD') ?? ''
@@ -503,10 +532,21 @@ function tradeChecks() {
     FIELD.includes('rounded-field bg-background border text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2') && !hasClass(FIELD, 'border-border'), FIELD)
   check('入力欄: ふだんの輪郭 FIELD_OK は border-border-input hover:border-ink focus:border-ink・誤りの輪郭 FIELD_ERROR は border-danger',
     constOf('FIELD_OK') === 'border-border-input hover:border-ink focus:border-ink' && constOf('FIELD_ERROR') === 'border-danger')
-  check('入力欄: 検索欄は w-full min-w-0 ＋ FIELD ＋ FIELD_OK', t.includes('className={\x60w-full min-w-0 ${FIELD} ${FIELD_OK}\x60}'))
-  check('入力欄: 株数欄は FIELD・保有を超える売りのときだけ FIELD_ERROR（aria-invalid と直下の文 #shares-err を結ぶ）',
-    t.includes('className={\x60w-32 tabular-nums ${FIELD} ${sharesShort ? FIELD_ERROR : FIELD_OK}\x60}') && t.includes('aria-invalid={sharesShort || undefined}')
-    && t.includes("aria-describedby={sharesShort ? 'shares-err' : undefined}") && t.includes('<p id="shares-err" className="text-sm text-danger tabular-nums">'))
+  check('入力欄: 検索欄は w-full min-w-0 h-12 ＋ FIELD ＋ FIELD_OK（高さ 48px）', t.includes('className={\x60w-full min-w-0 h-12 ${FIELD} ${FIELD_OK}\x60}'))
+  check('入力欄: 検索欄は見えるラベル <label htmlFor="trade-symbol">銘柄</label> と結ぶ（aria-label は外した）・placeholder は「銘柄名かティッカーで検索」',
+    t.includes('<label htmlFor="trade-symbol" className={s.label}>銘柄</label>') && t.includes('id="trade-symbol"') && !t.includes('aria-label="銘柄を検索"') && t.includes('placeholder="銘柄名かティッカーで検索"'))
+  check('入力欄: 株数欄は w-32 h-12 ＋ FIELD・保有を超える売りのときだけ FIELD_ERROR（aria-invalid と直下の文 #shares-err を結ぶ）・ラベルは <label htmlFor="shares" …>',
+    t.includes('className={\x60w-32 h-12 tabular-nums ${FIELD} ${sharesShort ? FIELD_ERROR : FIELD_OK}\x60}') && t.includes('aria-invalid={sharesShort || undefined}')
+    && t.includes("aria-describedby={sharesShort ? 'shares-err' : undefined}") && t.includes('<p id="shares-err" className="mt-2 text-sm leading-normal text-danger tabular-nums">保有は{held}株です</p>')
+    && t.includes('<label htmlFor="shares" className={s.label}>株数</label>'))
+  // 保有株数の判定は、保有の一覧（portfolio）が読めたときだけ（2026-12-04。ログインしていない人に「保有は0株です」と出していた不具合）
+  // 式は lib/trade/trade-state.ts の tradeState() が持つ（レビュー W1・S1。銘柄を選ぶ前・取得中は赤くしない＝hasQuote も条件）。動きは scripts/check-trade-state.ts
+  check('保有の判定: 画面は tradeState()（lib/trade/trade-state）を使い、保有は一覧が読めていないとき null で渡す・式を自分で持たない・株価の行に「保有 N株」を出さない',
+    t.includes("import { tradeState } from '@/lib/trade/trade-state'") && /const \{ validShares, sharesShort, ready, blockReason \} = tradeState\(\{/.test(t)
+    && t.includes('held: portfolio === null ? null : held,') && t.includes('hasSymbol: !!symbol,') && t.includes('hasQuote: !!quote,') && t.includes('resultShown: !!result,')
+    && t.includes('const canTrade = ready && !submitting') && !t.includes('held >= sharesNum')
+    && /const sharesShort = i\.held !== null && i\.hasQuote && i\.action === 'sell' && validShares && !enoughShares && !i\.resultShown/.test(stripTsComments(read('lib/trade/trade-state.ts')))
+    && t.includes("const heldNote = action === 'sell' && portfolio !== null && symbol ? \x60保有 ${held}株\x60 : null") && !t.includes('・保有 {held}株'))
   check('入力欄: <input> は検索欄と株数欄の2つだけ（S-D3 で欄を足していない）', count(t, '<input') === 2 && count(t, '<textarea') === 0 && count(t, '<select') === 0)
   check('検索の候補: 面 bg-card＋縁の線 border-border・rounded-field・shadow-float、行は bg-transparent hover:bg-surface（StockSearch と同じ形）',
     t.includes('overflow-y-auto rounded-field border border-border bg-card shadow-float') && t.includes('text-left bg-transparent hover:bg-surface'))
@@ -528,8 +568,10 @@ function tradeChecks() {
   check('ReasonFields: 「（必須）」は text-brand・「（任意）」は text-muted・誤りの文は text-danger で aria-invalid と結ぶ',
     rf.includes('<span className="text-brand">（必須）</span>') && rf.includes('<span className="text-muted">（任意）</span>') && rf.includes('aria-invalid={showErr || undefined}') && rf.includes('className="text-sm text-danger leading-relaxed"'))
 
-  // 未ログインの案内（注意の札）と LoginLink（副ボタン。白い塗りを主ボタンと2つにしない）
-  check('未ログインの案内: 注意の札は rounded-field bg-warning-tint … text-warning-ink', /<div className="rounded-field bg-warning-tint [^"]*text-warning-ink[^"]*">/.test(t))
+  // 未ログインの案内（2026-12-04: 注意色の帯をやめ、地の上の静かな1行＋副ボタン）と LoginLink（副ボタン。白い塗りを主ボタンと2つにしない）
+  check('未ログインの案内: s.login の中に LOGIN_NOTE（lib/entry/home-text）の1行と LoginLink。注意色（bg-warning-tint）の帯を使わない',
+    /\{signedIn === false && \(\s*<div className=\{s\.login\}>\s*<p>\{LOGIN_NOTE\}<\/p>\s*<LoginLink /.test(t) && t.includes("import { LOGIN_NOTE } from '@/lib/entry/home-text'") && !t.includes('warning-tint')
+    && !t.includes('売買の記録を残すにはログインが必要です'))
   const login = /<LoginLink className=\{\x60([^\x60]*)\x60\} \/>/.exec(t)?.[1] ?? ''
   check('LoginLink: 副ボタンの形（SECONDARY）・押せる範囲 44px（min-h-11）・白い塗りを持たない',
     login.includes('${SECONDARY}') && login.split(' ').includes('min-h-11') && !hasClass(login, 'bg-brand') && !hasClass(login, 'bg-accent'), login)
@@ -540,7 +582,98 @@ function tradeChecks() {
   const dangers = (rest.match(/(?<![\w])[a-z-]*-danger(?:-tint)?(?![\w-])/g) ?? []).length
   check('赤（-danger）は REASON_SKIN の外に4か所だけ: FIELD_ERROR・一覧に無いティッカー・保有を超える売り・記録の失敗', dangers === 4, String(dangers))
   check('半透明の重ね（opacity-・色/数字）と backdrop を /trade に持ち込んでいない（R11）', !/(?:bg|text|border|ring|outline|shadow|fill|stroke|decoration)-[^\s'"\x60]+\/\d|opacity-[\d\[]|backdrop-/.test(t))
+
+  // ── 2026-12-04 の作り直し（docs/design/trade-2026-12-04/SPEC.md）で足した検査 ──
+  const pageBlock = cssBlock(mod, '.page') ?? ''
+  const home = stripCssComments(read('components/entry/home.module.css'))
+  // 光の玉: 生の色はホームと同じ2つ・濃さはホーム（.50／.20）より弱く・見出しを包む要素の疑似要素だけ
+  check('光の玉: --orb-indigo: 94 92 230・--orb-cyan: 100 210 255 は home.module.css と同じ値（.page の局所変数。globals.css に置かない・home.module.css を読み込まない）',
+    ['--orb-indigo: 94 92 230;', '--orb-cyan: 100 210 255;'].every(d => pageBlock.includes(d) && home.includes(d)) && !stripCssComments(read('app/globals.css')).includes('--orb-') && !t.includes('home.module.css'))
+  {
+    const indigo = [...mod.matchAll(/rgb\(var\(--orb-indigo\) \/ (0?\.\d+|0|1)\)/g)].map(m => Number(m[1]))
+    const cyan = [...mod.matchAll(/rgb\(var\(--orb-cyan\) \/ (0?\.\d+|0|1)\)/g)].map(m => Number(m[1]))
+    check(`光の玉: 濃さの上限は藍 .40・水色 .16（実際 ${Math.max(...indigo)}／${Math.max(...cyan)}）・色は rgb(var(--orb-…) / α) の形でだけ使う`,
+      indigo.length === 6 && cyan.length === 6 && Math.max(...indigo) === 0.4 && Math.max(...cyan) === 0.16 && count(mod, 'var(--orb-') === indigo.length + cyan.length)
+    check('光の玉: 生の色の値はこの2つだけ（ほかに #hex・rgb(数字 が無い）', !/#[0-9a-fA-F]{3,8}\b/.test(mod) && !/rgba?\(\s*\d/.test(mod))
+  }
+  {
+    const pseudo = [...mod.matchAll(/([.\w-]+)::(before|after)/g)]
+    const before = cssBlock(mod, '.titleGlow::before') ?? ''
+    const after = cssBlock(mod, '.titleGlow::after') ?? ''
+    check('光の玉: 疑似要素は .titleGlow の ::before／::after だけ・::before は bottom: 0（見出しの下端より下に出さない）・水色は 1024px 以上だけ',
+      pseudo.length > 0 && pseudo.every(m => m[1] === '.titleGlow') && before.includes('bottom: 0;') && before.includes('top: calc(-1 * (var(--top-pad) + 20px));') && before.includes('width: min(720px, 150vw);')
+      && after.includes('display: none;') && after.includes('bottom: 30%;') && after.includes('left: 72%;') && after.includes('width: min(440px, 40vw);') && /@media \(min-width: 1024px\) \{\s*\.titleGlow::after \{ display: block; \}/.test(mod),
+      pseudo.map(m => m[0]).join(','))
+    check('光の玉: forced-colors（色を強制する設定）では出さない', /@media \(forced-colors: active\) \{\s*\.titleGlow::before,\s*\.titleGlow::after \{\s*display: none;/.test(mod))
+  }
+  check('光の玉: .titleGlow の中は h1（s.title）だけ（注記・ボタン・ログインの行を玉の上に置かない）',
+    count(t, 's.titleGlow') === 1 && /<div className=\{s\.titleGlow\}>\s*<h1 className=\{s\.title\}>(?:(?!<\/h1>)[\s\S])*<\/h1>\s*<\/div>/.test(t) && count(t, '<h1') === 1)
+  check('モジュール: filter・backdrop-filter・infinite・opacity・animation が無い（ぼかし・すりガラス・回り続ける動き・薄める指定を持たない）',
+    !/(?:^|[^-])filter\s*:|backdrop-filter|infinite|opacity|animation|@keyframes/.test(mod))
+  check('モジュール: 動きを減らす設定（prefers-reduced-motion: reduce）では transition を .01ms にする', /@media \(prefers-reduced-motion: reduce\) \{[^}]*\{\s*transition-duration: \.01ms !important;/.test(mod))
+  check('モジュール: --brand（白い塗り）・--danger・--success・--warning を使わない（白い塗りは記録ボタン1つ・赤の数は page.tsx の側で数える）', !/var\(--(?:brand|danger|success|warning)/.test(mod))
+  {
+    const sizes = [...mod.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].map(m => Number(m[1]))
+    const clampMins = [...mod.matchAll(/font-size:\s*clamp\((\d+(?:\.\d+)?)px/g)].map(m => Number(m[1]))
+    const tiny = (t.match(/text-\[(\d+(?:\.\d+)?)px\]/g) ?? []).filter(x => Number(/\d+(?:\.\d+)?/.exec(x)![0]) < 12)
+    check(`字: 12px 未満が無い（モジュールの px ${sizes.length} 件・clamp の下限 ${clampMins.length} 件。最小 ${Math.min(...sizes, ...clampMins)}px。page.tsx に text-[Npx] の小さい字も無い）`,
+      sizes.length > 0 && [...sizes, ...clampMins].every(n => n >= 12) && tiny.length === 0, tiny.join(' / '))
+    const steps = [...new Set(sizes)].sort((a, b) => a - b)
+    check(`字: 大きさは h1（clamp(30px, 3.2vw + 18px, 56px)）と 28・17・16・14・12 の段だけ（実際 ${steps.join('・')}）・太さは 400／600／700（700 は h1 だけ）`,
+      steps.every(n => [12, 14, 16, 17, 28].includes(n)) && (cssBlock(mod, '.title') ?? '').includes('font-size: clamp(30px, 3.2vw + 18px, 56px);') && clampMins.length === 1
+      && [...new Set([...mod.matchAll(/font-weight:\s*(\w+)/g)].map(m => m[1]))].every(w => ['400', '600', '700'].includes(w)) && count(mod, 'font-weight: 700;') === 1 && (cssBlock(mod, '.title') ?? '').includes('font-weight: 700;'))
+  }
+  check('h1: s.title は行間 1.1・字間 −0.02em・palt・text-wrap: balance・--ink。折り返しは句の境目だけ（s.phrase が2つ・inline-block）',
+    ['line-height: 1.1;', 'letter-spacing: -0.02em;', "font-feature-settings: 'palt';", 'text-wrap: balance;', 'color: var(--ink);'].every(d => (cssBlock(mod, '.title') ?? '').includes(d))
+    && t.includes('<h1 className={s.title}><span className={s.phrase}>買う理由を書いて、</span><span className={s.phrase}>残す</span></h1>') && (cssBlock(mod, '.phrase') ?? '').includes('display: inline-block;'))
+  // 書体（オーナー決定 D2）: /trade の中だけパソコンの標準書体
+  check('書体（D2）: .page の font-family は -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Segoe UI", "Yu Gothic UI", "Meiryo", system-ui, sans-serif・入力欄とボタンと textarea は inherit',
+    pageBlock.includes('font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Segoe UI", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;')
+    && /\.page :where\(input, button, textarea\) \{\s*font-family: inherit;\s*\}/.test(mod) && t.includes('<div className={s.page}>') && t.includes("import s from './trade.module.css'"))
+  // レビュー S4: .page は <main> の左右の余白の分だけ外へ広げている（光の玉を画面の端で切るため）。<main> の余白を変えたら --gutter も変える
+  check('器の広げ幅: app/layout.tsx の <main> は px-4 sm:px-6（16px／640px 以上 24px）で、モジュールの --gutter も 16px／640px 以上 24px・.page は margin-inline と padding-inline で打ち消す・overflow-x: clip',
+    /<main className="[^"]*\bpx-4 sm:px-6\b[^"]*">/.test(stripTsComments(read('app/layout.tsx'))) && pageBlock.includes('--gutter: 16px;') && /@media \(min-width: 640px\) \{\s*\.page \{ --gutter: 24px; \}/.test(mod)
+    && pageBlock.includes('margin-inline: calc(-1 * var(--gutter));') && pageBlock.includes('padding-inline: var(--gutter);') && pageBlock.includes('overflow-x: clip;'))
+  check('書体（D2）: 範囲は /trade の中だけ（app/globals.css の body の書体は Geist＋Noto Sans JP のまま）',
+    stripCssComments(read('app/globals.css')).includes('font-family: var(--font-geist-sans), var(--font-jp), system-ui, -apple-system, sans-serif;'))
+  // 理由の欄（凍結中の部品を外の包みから整える）
+  {
+    const hint = cssBlock(mod, '.reason label + p') ?? ''
+    check('理由の欄: ヒント（label + p）は画面から隠すだけで読み上げには残す（clip-path: inset(50%)・1px 四方・position: absolute。display: none・visibility にしない）',
+      ['position: absolute;', 'width: 1px;', 'height: 1px;', 'overflow: hidden;', 'clip-path: inset(50%);', 'white-space: nowrap;', 'margin: 0;'].every(d => hint.includes(d)) && !/display:\s*none|visibility/.test(hint)
+      && !/\.reason[^{]*\{[^}]*(?:display:\s*none|visibility)/.test(mod) && !/aria-hidden/.test(t))
+    check('理由の欄: 包み <div className={s.reason}> が1つで、その直下に <div className={REASON_SKIN}> → <ReasonFields>',
+      count(t, 'className={s.reason}') === 1 && /<div className=\{s\.reason\}>\s*<div className=\{REASON_SKIN\}>\s*<ReasonFields\b/.test(t))
+    check('理由の欄: 問いは 17px/1.5/600・（必須）（任意）は 14px/400・欄の間は 32px',
+      /\.reason label \{[^}]*font-size: 17px;\s*line-height: 1\.5;\s*font-weight: 600;/.test(mod) && /\.reason label span \{\s*font-size: 14px;\s*font-weight: 400;/.test(mod) && /\.reason > div > div \{[^}]*gap: 32px;/.test(mod))
+  }
+  // 法務の1行（弱めない）
+  {
+    const legal = cssBlock(mod, '.legal') ?? ''
+    const size = Number(/font-size:\s*(\d+(?:\.\d+)?)px/.exec(legal)?.[1] ?? 0)
+    // 1文目は 2026-12-04 にオーナーが選んだ文（legal-compliance の案B）。直書きで照らす
+    check('法務の1行: 2文とも一字そのまま（「仮想資金による練習で、実際の証券口座・決済とは一切連携しません。」「このページは特定の銘柄の売買を推奨するものではありません。」）で <p className={s.legal}> の中に1回ずつ',
+      /<p className=\{s\.legal\}>\s*<span>仮想資金による練習で、実際の証券口座・決済とは一切連携しません。<\/span>\s*<span>このページは特定の銘柄の売買を推奨するものではありません。<\/span>\s*<\/p>/.test(t)
+      && count(t, '仮想資金による練習で、実際の証券口座・決済とは一切連携しません。') === 1 && count(t, 'このページは特定の銘柄の売買を推奨するものではありません。') === 1)
+    check('法務の1行: 古い1文目「仮想資金による練習です。」が /trade に残っていない（app/trade/page.tsx・trade.module.css・lib/trade/trade-state.ts）',
+      !t.includes('仮想資金による練習です。') && !mod.includes('仮想資金による練習です。') && !stripTsComments(read('lib/trade/trade-state.ts')).includes('仮想資金による練習です。'))
+    // レビュー S2: 2文目は /review/backfill の法務の注記と同じ文（片方だけ書き換わらないよう、/trade の <span> の中身が backfill の本文に含まれるかで比べる）。
+    // 1文目は /trade だけの文なので、上の検査の直書きが照合先。ただし後半「実際の証券口座・決済とは一切連携しません。」は backfill の注記と同じ言い回しなので、そこだけ照らす
+    const spans = [.../<p className=\{s\.legal\}>([\s\S]*?)<\/p>/.exec(t)?.[1].matchAll(/<span>([^<]*)<\/span>/g) ?? []].map(m => m[1])
+    const backfillText = stripTsComments(read('app/review/backfill/page.tsx')).replace(/\s+/g, '')
+    check('法務の1行: 2文目（「…売買を推奨するものではありません。」）は app/review/backfill/page.tsx の法務の注記に一字そのまま含まれる',
+      spans.length === 2 && spans[1].length > 20 && backfillText.includes(spans[1]), spans.join(' | '))
+    check('法務の1行: 1文目の後半「実際の証券口座・決済とは一切連携しません。」は app/review/backfill/page.tsx の注記と同じ言い回し',
+      spans.length === 2 && spans[0].endsWith('実際の証券口座・決済とは一切連携しません。') && backfillText.includes('実際の証券口座・決済とは一切連携しません。'), spans[0] ?? '')
+    check(`法務の1行: 12px 以上（${size}px）・--ink-2・薄めない（opacity・aria-hidden・<details が無い）`, size >= 12 && legal.includes('color: var(--ink-2);') && !/opacity/.test(legal) && !/<details|aria-hidden/.test(t))
+  }
+  check('消した文が残っていない（「なぜそう判断したかを必ず書いてください」「米国の主要取引所（NYSE」・段ラベル・残高の行）',
+    !t.includes('なぜそう判断したかを必ず書いてください') && !t.includes('米国の主要取引所（NYSE') && !t.includes('<p className="text-caption text-muted">書く</p>') && !t.includes('仮想の残高'))
+  check('株価の行: aria-live="polite" の中・銘柄を選ぶまで出さない（{symbol && (）・前日比は色でなく符号（+／−／±・取れないときは「—」）・数字は株価1つ（チャートを置かない）',
+    /<div aria-live="polite">\s*\{symbol && \(\s*<div className=\{s\.quote\}>/.test(t) && t.includes('quote.changePercent == null') && t.includes("{quote.changePercent === 0 ? '±' : quote.changePercent > 0 ? '+' : '−'}")
+    && count(t, 'className={s.price}') === 1 && !/<svg|Chart|Sparkline/.test(t))
 }
+
 
 function learnChecks() {
   // S-D4（2026-11-17。正は docs/design/home-2026-11-14/SPEC.md §2-E「共通」「S-D4 /learn」・§2-D 8 の持ち越し一覧・§2-G 11）。
@@ -885,9 +1018,10 @@ function reviewChecks() {
     count(bf, '<ReasonFields') === 2 && (bf.match(/<div className=\{REASON_SKIN\}>\s*<ReasonFields\b/g) ?? []).length === 2)
   // 「まだ持っている／もう売った」
   const sold = bf.slice(bf.indexOf('{([false, true] as const).map(v => ('), bf.indexOf('{!sold && ('))
-  check('backfill「まだ持っている／もう売った」: aria-pressed={sold === v}・選択中は SELECTED（border border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand）・それ以外は IDLE（/trade の銘柄チップと同じ）',
+  // 2026-12-04: /trade の銘柄チップは消したので、IDLE は /trade と照合しない（値だけを固定する）。SELECTED は /trade の ▲買う／▼売る と同じ値
+  check('backfill「まだ持っている／もう売った」: aria-pressed={sold === v}・選択中は SELECTED（border border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand＝/trade の選択中と同じ）・それ以外は IDLE',
     sold.includes('aria-pressed={sold === v}') && sold.includes('sold === v ? SELECTED : IDLE') && constOf(bf, 'SELECTED') === 'border border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand'
-    && constOf(bf, 'SELECTED') === constOf(trade, 'SELECTED') && constOf(bf, 'IDLE') === 'border border-border-input text-ink-2 hover:text-ink hover:border-ink' && trade.includes(`symbol === s ? SELECTED : '${constOf(bf, 'IDLE')}'`),
+    && constOf(bf, 'SELECTED') === constOf(trade, 'SELECTED') && constOf(bf, 'IDLE') === 'border border-border-input text-ink-2 hover:text-ink hover:border-ink',
     `${constOf(bf, 'SELECTED')} / ${constOf(bf, 'IDLE')}`)
   check('backfill「まだ持っている／もう売った」: 角丸は rounded-field・押せる範囲 44px（min-h-11）・キーボードの枠。白塗り（bg-brand / bg-accent）もピルも持たない',
     sold.includes('className={\x60flex-1 min-h-11 px-3 py-2 rounded-field text-sm font-semibold transition-colors ${FOCUS_RING} ${') && countClass(sold, 'bg-brand') === 0 && countClass(sold, 'text-on-brand') === 0 && countClass(sold, 'rounded-full') === 0)
@@ -1041,6 +1175,8 @@ console.log('  新しく足した: 純黒は --bg・--on-brand・--scrim だけ�
 console.log('          --muted が --surface・--brand-tint をカードに重ねた上で 4.5 以上（§2-G 8）／#6E6E73 の不在（§2-G 5）／backdrop-filter の不在（§2-G 12）／')
 console.log('          AuthMenu の文字ボタン／系列5色が面 #0F0F0F の上で 3:1／光の玉の芯の上の比（情報のみ・閾値は S-D2a）')
 console.log('  S-D3 で足した: 「/trade の見た目」の節（面・白い塗りは記録ボタン1つ・選択中の形と aria-pressed・入力欄の輪郭・LoginLink・旧い形の不在）。既存の検査は変えていない')
+console.log('  2026-12-04（/trade の作り直し）で変えた: 「/trade の見た目」の節。面は FACE → trade.module.css の .face（2枚）・銘柄チップの3件は「PRESET が無い」に・注意色の帯は s.login＋LOGIN_NOTE に・')
+console.log('          検索欄と株数欄は h-12・backfill の IDLE は /trade と照合しない。足した: 光の玉（色・濃さ・疑似要素・中は h1 だけ）／12px 未満なし／ヒントの隠し方／法務の2文／消した文の不在／s.reason の包み／書体 D2／押せない理由／保有の判定')
 console.log('  S-D4 で足した: 「/learn の見た目」の節（面と輪郭・ピルのボタン・白い塗りは1か所・選択チップ5か所・札・入力欄・等幅書体と旧い形の不在）。既存の検査は変えていない')
 console.log('  S-D5 で足した: 「/review の見た目」の節（面と輪郭・主ボタンと副ボタンのピル・札と BADGE・bg-surface の残る所・ReportToc・LuckQuadrant とホームの4マス・図の部品の無変更・backfill の入力欄と選択中と送るボタン）。既存の検査は変えていない')
 console.log('')

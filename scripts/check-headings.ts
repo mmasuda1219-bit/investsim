@@ -3,14 +3,16 @@
 //
 // 見るもの（番号は designer の案のまま）:
 //  1. 規則を当てた画面（APPLIED）の <h2 は class が text-h2 text-ink で始まる。text-small／text-caption／text-muted を含まない
-//  2. <h1 は text-h1 text-ink（トップのヒーローだけ home.module.css の段階 s.h1＝clamp 36〜96px/700・S-D2a 2026-11-16。h2 も s.h2＝clamp 28〜64px/700）。1つの画面の状態（return ( … ) のまとまり）に1つまで
+//  2. <h1 は text-h1 text-ink（トップのヒーローだけ home.module.css の段階 s.h1＝clamp 36〜96px/700・S-D2a 2026-11-16。h2 も s.h2＝clamp 28〜64px/700。
+//     /trade だけ app/trade/trade.module.css の s.title＝clamp 30〜56px/700・2026-12-04 の作り直し）。1つの画面の状態（return ( … ) のまとまり）に1つまで
 //  3. font-bold／font-extrabold が 0 件。見出し（<h1〜<h3）の class に素の Tailwind のサイズ（text-2xl／text-xl／text-lg／text-base／text-sm／text-xs）が無い
 //  4. 法務が要求する注記の下限を守る（＝弱めていない）: Disclaimer.tsx は text-small text-ink-2 固定（caption／muted を含まない）。
 //     DISTRIBUTION_NOTE・基準率の各項目の直下の行・PriceSincePanel の figcaption・PrimarySources の「取得 …・リンク先は当社と関係がありません。」は
 //     text-caption text-muted のまま（12px・--muted が下限）。バッジ・フッター・/watch の免責・WrittenCard の hint と記入日時も据え置き
 //  5. 畳まない・薄めない: app/review/**・components/review/**・Disclaimer.tsx に <details が無い。注記の開きタグに opacity-／aria-hidden が無い。
 //     12px 未満の文字（text-[10px] 等）を作らない
-//  6. 段ラベル（学ぶ／くらべる／書く／振り返り／AIの判断。番号は 2026-10-19 に全廃）が <h1／<h2 の中身そのものにならない（caption/--muted の <p> で置く）
+//  6. 段ラベル（学ぶ／くらべる／書く／振り返り／AIの判断。番号は 2026-10-19 に全廃）が <h1／<h2 の中身そのものにならない（caption/--muted の <p> で置く）。
+//     /trade は 2026-12-04 の作り直しで段ラベルそのものを消した（h1 の直後に入力欄を置く）ので、「無いこと」を見る
 //  7. 記録の整合: DESIGN.md §5-2 に「見出しの階層」の表・§6-6 に上書きの注記。check-review.ts が文字長で位置を決めていない
 //
 // まだ規則を当てていない画面（app/learn・app/simulate・app/stocks・components/analyze の中 等）は「情報:」として件数を出すだけで FAIL にしない
@@ -132,6 +134,14 @@ const RAW_SIZE = /(?:^|\s)text-(?:2xl|xl|lg|base|sm|xs)(?:\s|$)/
  * 他の画面の期待（text-h1 text-ink／text-h2 text-ink）は変えない。
  */
 const HOME_H1 = /^\$\{s\.h1\}/
+/**
+ * /trade だけ別の期待値（2026-12-04 の作り直し・docs/design/trade-2026-12-04/SPEC.md §3）。
+ * h1 は globals.css の段階（text-h1 24/600）ではなく、app/trade/trade.module.css の .title
+ * （clamp(30px, 3.2vw + 18px, 56px)/1.1/700・光の玉の上に乗る唯一の文字）。className はモジュール参照（{s.title}）になる。
+ * h2 は置かない（面の名前は <section> の aria-label が持つ）。
+ */
+const TRADE = 'app/trade/page.tsx'
+const TRADE_H1 = /^s\.title$/
 const HOME_H2 = /^(?:s\.h2|\$\{s\.h2\})(?:\s|$|\})/
 
 console.log('■ 0. 対象')
@@ -147,12 +157,12 @@ for (const [f, src] of applied) {
   check(`${f}: h2 ${h2s.length}件すべて ${f === HERO ? 's.h2（ホームの段階 clamp 28〜64px/700）' : 'text-h2 text-ink'}`, bad.length === 0, bad.map(h => h.tag).join(' / '))
 }
 
-console.log('■ 2. <h1 は text-h1 text-ink（トップのヒーローだけ text-display）・1つの画面の状態に1つまで')
+console.log('■ 2. <h1 は text-h1 text-ink（トップのヒーローは s.h1・/trade は s.title）・1つの画面の状態に1つまで')
 for (const [f, src] of applied) {
   const h1s = headings(src).filter(h => h.level === 1)
   if (h1s.length === 0) continue
-  const want = f === HERO ? 's.h1（ホームの段階 clamp 36〜96px/700・2行）' : 'text-h1 text-ink'
-  const okClass = (c: string) => (f === HERO ? HOME_H1.test(c) : c.startsWith('text-h1 text-ink'))
+  const want = f === HERO ? 's.h1（ホームの段階 clamp 36〜96px/700・2行）' : f === TRADE ? 's.title（/trade の段階 clamp 30〜56px/700）' : 'text-h1 text-ink'
+  const okClass = (c: string) => (f === HERO ? HOME_H1.test(c) : f === TRADE ? TRADE_H1.test(c) : c.startsWith('text-h1 text-ink'))
   const bad = h1s.filter(h => !h.className || !okClass(h.className) || /font-bold|text-small|text-caption|text-muted|text-display/.test(h.className))
   check(`${f}: h1 ${h1s.length}件すべて ${want}`, bad.length === 0, bad.map(h => h.tag).join(' / '))
   // 1つの return ( … ) のまとまり（＝画面の1つの状態）に h1 は1つまで。未ログイン／読み込み中の分岐は同時には出ない
@@ -244,7 +254,9 @@ for (const [f, src] of applied) {
   const bf = stripComments(read('app/review/backfill/page.tsx'))
   const watch = stripComments(read('app/watch/client.tsx'))
   const rec = stripComments(read('app/review/[recordId]/page.tsx'))
-  check('/trade: 段ラベル「書く」（番号なし）は <p className="text-caption text-muted">', trade.includes('<p className="text-caption text-muted">書く</p>'))
+  // 2026-12-04: /trade は段ラベルを消した（反転）。どの形の <p> でも「書く」だけの行を置かない・h2 も置かない
+  check('/trade: 段ラベル「書く」が無い（2026-12-04 の作り直しで消した。h1 の直後に入力欄）・h2 を置かない（面の名前は aria-label）',
+    !/<p[^>]*>\s*書く\s*<\/p>/.test(trade) && !trade.includes('<h2') && trade.includes('<section aria-label="銘柄"') && trade.includes('<section aria-label="あなたの判断"'))
   check('/review: 段ラベル「振り返り」（番号なし）は <p className="text-caption text-muted">', review.includes('<p className="text-caption text-muted">振り返り</p>'))
   check('/review/backfill: 段ラベル「振り返り」は <p className="text-caption text-muted">（2つの画面の状態とも）', count(bf, '<p className="text-caption text-muted">振り返り</p>') === 2)
   check('/watch: 「AIの判断」は <p className="text-caption text-muted">', watch.includes('<p className="text-caption text-muted">AIの判断</p>'))

@@ -7,7 +7,11 @@ import { LoginLink } from '@/components/LoginLink'
 import type { StockQuote } from '@/types'
 import { fetchPortfolio, submitTrade, type Portfolio } from '@/lib/portfolio'
 import { composeReason, validateParts, fieldsFor, type ReasonParts, type TradeAction } from '@/lib/trade/reason'
+import { tradeState } from '@/lib/trade/trade-state'
 import { ReasonFields } from '@/components/ReasonFields'
+import { labelOf } from '@/components/SiteNav'
+import { LOGIN_NOTE } from '@/lib/entry/home-text'
+import s from './trade.module.css'
 
 /**
  * 「書く」— 買う理由を書いて残す練習場（S1「3段の道」・2026-09-29。旧「03 やる」。段ラベルの番号は 2026-10-19 に全廃）。
@@ -27,18 +31,18 @@ import { ReasonFields } from '@/components/ReasonFields'
  * （JOURNEY.md 断絶2）。型を持っていない人に白紙を出すと書けずに離脱し、
  * 10文字の下限は「なんとなく上がりそう」を通してしまい、振り返る材料にならなかった。
  * 問いは買いと売りで違うので、先に売買を選んでから理由を書く順序にしている。
- */
-
-/**
- * 最初に目に入る銘柄。ここを «選べる銘柄の全部» にはしない。
  *
- * 売買できるのは data/universe.json にある約5,500銘柄（公式の上場リストにあり、
- * かつ実価格が取れたもの）で、検索から全部に届く。それでも入口を数銘柄に絞るのは、
- * 初めて開いた人に5,500件を突きつけても «どれを見るか» を選べないため。
- * 原則11（ゴールは人間の投資スキル向上）に照らすと、選択肢の多さそのものは価値ではない。
- * 推奨ではなく «誰でも知っている会社» という基準で並べている。
+ * 2026-12-04: 「必要な入力欄だけを上から下へ埋める1列の画面」に作り直した
+ * （正は docs/design/trade-2026-12-04/SPEC.md）。
+ *  - 最初は銘柄を選んでいない状態で始める（オーナー決定 D1）。入口に並べていた8銘柄のボタンは、
+ *    推奨に見えるので消した。売買できる銘柄（data/universe.json）には検索から全部届く。
+ *  - 説明文・注記は消し、法務の2文だけをページの一番下に残した。1文目は「仮想資金による練習で、実際の証券口座・決済とは一切連携しません。」
+ *    （2026-12-04 オーナーが選んだ文・legal-compliance の案B。元の2文「仮想資金による練習です。実際の証券口座・決済とは
+ *    一切連携しません。」を1文にまとめ、連携しない旨を残した）。2文目は元の文から一字も変えていない。
+ *  - 理由の欄のヒントは画面から隠し、読み上げには残した（書き方の手本は入力例が担う）。
+ *  - 保有株数の判定は、保有の一覧が読めたときだけ行う（ログインしていない人に「保有は0株です」と出さない）。
+ *  - 書体は /trade の中だけパソコンの標準書体（オーナー決定 D2）。見た目は trade.module.css。
  */
-const PRESET = ['AAPL', 'NVDA', 'MSFT', 'GOOGL', 'AMZN', 'TSLA', 'META', 'JPM']
 
 interface SearchHit { symbol: string; name: string; market: 'US' | 'JP' | 'OTHER' }
 
@@ -61,10 +65,9 @@ const EMPTY: { buy: ReasonParts; sell: ReasonParts } = { buy: {}, sell: {} }
 
 /* ── 見た目（S-D3・2026-11-17。正は docs/design/home-2026-11-14/SPEC.md §2-E「共通」「S-D3 /trade」）──
    黒の地では面と地の差が 1.10 しかないので、面は必ず縁の線と対にし、入力欄の輪郭は 3:1 以上の --border-input にする。
-   文字列は Tailwind が拾えるよう、組み立てずにそのまま書く。値は scripts/check-theme.ts の「/trade」が固定している。 */
-
-/** 面（カード）。角丸は 20px（rounded-card） */
-const FACE = 'p-5 sm:p-6 rounded-card bg-card border border-border'
+   文字列は Tailwind が拾えるよう、組み立てずにそのまま書く。値は scripts/check-theme.ts の「/trade」が固定している。
+   面（カード）・見出し・株価の行・法務の1行は trade.module.css（2026-12-04）。下の定数は /review/backfill と
+   照合しているので一字も変えない。 */
 
 /** 入力欄の共通部分。輪郭の色（ふだん／誤り）は FIELD_OK・FIELD_ERROR のどちらかを足す */
 const FIELD = 'px-3 py-2 rounded-field bg-background border text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
@@ -75,7 +78,7 @@ const FIELD_ERROR = 'border-danger'
 /** 副ボタン（ピル・輪郭だけ）。LoginLink と、選んでいない方の ▲買う／▼売る */
 const SECONDARY = 'rounded-full border border-border-input bg-transparent text-ink hover:border-ink hover:bg-surface'
 
-/** 選択中（銘柄チップと ▲買う／▼売る で共通）。白く塗らない＝白い塗りは主ボタン1つだけ */
+/** 選択中（▲買う／▼売る）。白く塗らない＝白い塗りは主ボタン1つだけ */
 const SELECTED = 'border border-brand ring-1 ring-inset ring-brand bg-brand-tint text-brand'
 
 const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'
@@ -100,11 +103,12 @@ function TradePageBody() {
   // 「AIの判断」（/watch）「くらべる」（/learn）から ?symbol=XXX で銘柄を引き継げる（画面を繋ぐ受け口）
   const params = useSearchParams()
   const handedOver = params.get('symbol')?.trim().toUpperCase()
-  const [symbol, setSymbol] = useState(handedOver || 'AAPL')
+  // 引き継ぎが無ければ空で始める（オーナー決定 D1。最初の1銘柄を決め打ちすると推奨に見える）
+  const [symbol, setSymbol] = useState(handedOver || '')
   const [input, setInput] = useState('')
   const [quote, setQuote] = useState<StockQuote | null>(null)
   const [quoteError, setQuoteError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!!handedOver)
   /** 公式の上場リスト由来の一覧に載っている銘柄か。null は判定前。 */
   const [listed, setListed] = useState<boolean | null>(null)
   const [matches, setMatches] = useState<SearchHit[]>([])
@@ -132,6 +136,11 @@ function TradePageBody() {
   }, [])
 
   useEffect(() => {
+    // 銘柄をまだ選んでいない: 取りに行かず、株価の状態を空に戻すだけ
+    if (!symbol) {
+      setLoading(false); setQuote(null); setQuoteError(null); setListed(null)
+      return
+    }
     let alive = true
     setLoading(true); setQuote(null); setQuoteError(null)
     // 失敗時もAPIは理由をJSONで返す（listed: 一覧に載っている銘柄か）。
@@ -175,22 +184,38 @@ function TradePageBody() {
   }, [])
 
   const sharesNum = Number(shares)
-  const validShares = Number.isFinite(sharesNum) && sharesNum > 0
 
   const current = parts[action]
   const errors = useMemo(() => validateParts(action, current), [action, current])
 
   const held = portfolio?.positions.find(p => p.symbol === symbol)?.shares ?? 0
-  const enoughShares = action === 'buy' || held >= sharesNum
-  /** 売ろうとした株数が保有を超えている（入力の誤り＝株数欄の輪郭と直下の文を --danger にする） */
-  const sharesShort = action === 'sell' && validShares && !enoughShares
+
+  // 記録ボタンまわりの判定は lib/trade/trade-state.ts の純粋な関数が持つ（組み合わせの表は scripts/check-trade-state.ts）。
+  //  - 保有株数の判定は、保有の一覧が読めたときだけ。ログインしていない（portfolio === null）ときは保有が分からないので
+  //    null で渡す（0 で渡すと「保有は0株です」と出てしまう）。最終の判定はサーバー（execute_trade）が行う
+  //  - sharesShort: 売ろうとした株数が保有を超えている（入力の誤り＝株数欄の輪郭と直下の文を赤にする）
+  //  - blockReason: ボタンが押せない理由。先に当てはまるものを1つだけ。成否が出ている間は出さない
+  const { validShares, sharesShort, ready, blockReason } = tradeState({
+    action,
+    hasSymbol: !!symbol,
+    hasQuote: !!quote,
+    held: portfolio === null ? null : held,
+    shares: sharesNum,
+    reasonOk: errors.ok,
+    resultShown: !!result,
+  })
 
   // 未ログイン（signedIn === false）でもボタンは押せるままにする。押した結果として
   // ログインを促すほうが、最初から押せない画面より «何をすれば使えるか» が伝わる。
-  const canTrade = !!quote && validShares && errors.ok && enoughShares && !submitting
+  const canTrade = ready && !submitting
+
+  /** ボタンの下の1行は「記録の成否」か「押せない理由」のどちらか1つ */
+  const showBlock = blockReason !== null
 
   const setPart = useCallback((key: string, value: string) => {
     setParts(p => ({ ...p, [action]: { ...p[action], [key]: value } }))
+    // 書き直し始めたら、前の記録の成否は消す（下の1行を「押せない理由」に戻す）
+    setResult(null)
   }, [action])
 
   const markTouched = useCallback((key: string) => {
@@ -223,245 +248,233 @@ function TradePageBody() {
     }
   }, [quote, sharesNum, action, parts, submitting])
 
-  return (
-    <div className="max-w-3xl mx-auto space-y-6">
+  // 株数欄の下の補助の1行。売るときの「保有 N株」は、保有の一覧が読めて銘柄を選んでいるときだけ出す
+  const estimate = quote && validShares ? `概算 ${usd(sharesNum * quote.price)}` : null
+  const heldNote = action === 'sell' && portfolio !== null && symbol ? `保有 ${held}株` : null
+  const sharesAux = [heldNote, estimate].filter(Boolean).join('・')
 
-      <header className="space-y-2">
-        {/* 段ラベルは /watch・/review・/learn と同じ small/muted の日本語（字間を広げた大文字風は DESIGN.md §2 の禁止形） */}
-        <p className="text-caption text-muted">書く</p>
-        <h1 className="text-h1 text-ink">買う理由を書いて、残す</h1>
-        <p className="text-base text-ink-2 leading-relaxed max-w-[42rem]">
-          仮想の資金で売買します。<strong className="text-ink">なぜそう判断したかを必ず書いてください。</strong>
-          あとで「読み返す」を開いたとき、儲けた額ではなく判断の中身を見返せるようになります。
-        </p>
+  return (
+    <div className={s.page}>
+
+      <header className={s.head}>
+        {/* 光の玉は見出しを包む要素の疑似要素。この中に h1 以外を入れない（注記・ボタンを玉の上に置かない） */}
+        <div className={s.titleGlow}>
+          <h1 className={s.title}><span className={s.phrase}>買う理由を書いて、</span><span className={s.phrase}>残す</span></h1>
+        </div>
+
+        {/* 未ログインの案内。判定が済むまで（signedIn === null）は出さない。
+            先に出すとログイン済みの人にも一瞬ちらつく。注意色は使わず、地の上の静かな1行にする。 */}
+        {signedIn === false && (
+          <div className={s.login}>
+            <p>{LOGIN_NOTE}</p>
+            <LoginLink className={`shrink-0 whitespace-nowrap inline-flex min-h-11 items-center px-4 text-sm font-semibold transition-colors ${SECONDARY} ${FOCUS_RING}`} />
+          </div>
+        )}
       </header>
 
-      {/* 未ログインの案内。判定が済むまで（signedIn === null）は出さない。
-          先に出すとログイン済みの人にも一瞬ちらつく。 */}
-      {signedIn === false && (
-        <div className="rounded-field bg-warning-tint px-4 py-3 text-sm text-warning-ink flex items-center justify-between gap-3 flex-wrap">
-          <span>売買の記録を残すにはログインが必要です。読むだけならログインは要りません。</span>
-          <LoginLink className={`shrink-0 whitespace-nowrap inline-flex min-h-11 items-center px-4 text-sm font-medium transition-colors ${SECONDARY} ${FOCUS_RING}`} />
-        </div>
-      )}
+      <div className={s.grid}>
 
-      {/* ── 銘柄を選ぶ ─────────────────────────────────────────── */}
-      <section className={`${FACE} space-y-3`}>
-        <h2 className="text-h2 text-ink">銘柄</h2>
-        <div className="flex flex-wrap gap-1.5">
-          {PRESET.map(s => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={symbol === s}
-              onClick={() => { setSymbol(s); setResult(null) }}
-              className={`px-3 py-1.5 rounded-field text-sm font-medium transition-colors ${FOCUS_RING} ${
-                symbol === s ? SELECTED : 'border border-border-input text-ink-2 hover:text-ink hover:border-ink'
-              }`}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-        <form
-          className="relative"
-          onSubmit={e => {
-            e.preventDefault()
-            // 候補が出ているなら先頭を採る。出ていなければ打った文字をそのまま銘柄として扱う
-            // （新規上場などユニバース生成後の銘柄に手で到達できる余地を残す）。
-            const v = matches[0]?.symbol ?? input.trim().toUpperCase()
-            if (v) pick(v)
-          }}
-        >
-          <input
-            value={input}
-            onChange={e => setInput(e.target.value)}
-            placeholder="銘柄名かティッカーで検索（例: Ford, BRK-B, 半導体銘柄のティッカー）"
-            aria-label="銘柄を検索"
-            autoComplete="off"
-            className={`w-full min-w-0 ${FIELD} ${FIELD_OK}`}
-          />
+        {/* ── 銘柄を選ぶ ─────────────────────────────────────────── */}
+        <section aria-label="銘柄" className={`${s.face} ${s.pick}`}>
+          <label htmlFor="trade-symbol" className={s.label}>銘柄</label>
+          <form
+            className="relative"
+            onSubmit={e => {
+              e.preventDefault()
+              // 候補が出ているなら先頭を採る。出ていなければ打った文字をそのまま銘柄として扱う
+              // （新規上場などユニバース生成後の銘柄に手で到達できる余地を残す）。
+              const v = matches[0]?.symbol ?? input.trim().toUpperCase()
+              if (v) pick(v)
+            }}
+          >
+            <input
+              id="trade-symbol"
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              placeholder="銘柄名かティッカーで検索"
+              autoComplete="off"
+              className={`w-full min-w-0 h-12 ${FIELD} ${FIELD_OK}`}
+            />
 
-          {input.trim() && (
-            <ul className="absolute z-20 mt-1 w-full max-h-72 overflow-y-auto rounded-field border border-border bg-card shadow-float">
-              {matches.map(m => (
-                <li key={m.symbol}>
-                  <button
-                    type="button"
-                    onClick={() => pick(m.symbol)}
-                    className="w-full flex items-baseline gap-2 px-3 py-2 text-left bg-transparent hover:bg-surface transition-colors"
-                  >
-                    <span className="text-base font-semibold text-ink shrink-0">{m.symbol}</span>
-                    <span className="text-sm text-ink-2 truncate">{m.name}</span>
-                    {m.market === 'JP' && <span className="ml-auto shrink-0 text-xs text-muted">東証</span>}
-                  </button>
-                </li>
-              ))}
-              {matches.length === 0 && (
-                <li className="px-3 py-2 text-sm text-muted leading-relaxed">
-                  {searching ? '検索中…' : '一覧に見つかりませんでした。ティッカーを直接入力して Enter でも表示できます。'}
-                </li>
-              )}
-            </ul>
-          )}
-        </form>
-
-        <p className="text-sm text-muted leading-relaxed max-w-[42rem]">
-          米国の主要取引所（NYSE・NYSE American・Nasdaq）に上場している普通株から検索できます。
-          一覧は取引所の公式リストをもとに作り、実際に値が付くことを確認した銘柄だけを載せています。
-        </p>
-      </section>
-
-      {/* ── 現在値 ───────────────────────────────────────────── */}
-      <section className={FACE}>
-        {loading && <p className="text-base text-muted">価格を取得中…</p>}
-
-        {/* 「その銘柄を知らない」と「データ源が落ちている」は原因も対処も違うので分けて出す。
-            listed は /api/stocks/:symbol が返す «公式リスト由来の一覧にあるか»。 */}
-        {!loading && quoteError && (
-          <div className="space-y-1">
-            {/* listed===false（一覧に無いティッカー）は入力の誤り＝danger。それ以外はデータ取得の失敗
-                （--warning-ink の定義「注意（データが古い・取得できなかった等）」に一致）＝warning-ink。 */}
-            <p className={`text-base font-medium ${listed === false ? 'text-danger' : 'text-warning-ink'}`}>
-              {listed === false ? `${symbol} は一覧にありません` : '価格を取得できませんでした'}
-            </p>
-            <p className="text-base text-ink-2 leading-relaxed max-w-[42rem]">
-              {listed === false ? (
-                <>
-                  米国の主要取引所に上場する普通株の一覧に、このティッカーが見当たりません。
-                  綴りを確かめるか、上の検索から会社名で探してください
-                  （ETF・優先株・新規上場直後の銘柄は一覧に入っていません）。
-                </>
-              ) : (
-                <>
-                  {quoteError} — 実データが取れないときは、代わりの数字を作らずここで止めます。
-                  時間をおいて試すか、別の銘柄を選んでください。
-                </>
-              )}
-            </p>
-          </div>
-        )}
-
-        {!loading && quote && (
-          <div className="flex items-baseline gap-3 flex-wrap">
-            <span className="text-lg font-semibold text-ink">{quote.symbol}</span>
-            <span className="text-sm text-muted truncate">{quote.name}</span>
-            <span className="text-2xl font-semibold text-ink tabular-nums">{usd(quote.price)}</span>
-            {/* 損益から色を外す（DECISIONS.md 2026-09-24「損益から色を外す」）。
-                正＝+／負＝−／ゼロ＝± を必ず付け、色は --ink に統一（ゼロだけ text-muted）。
-                前日比が取れない（null）ときは 0 や ± で埋めず「—」 */}
-            {quote.changePercent == null ? (
-              <span className="text-sm font-semibold tabular-nums text-muted">—</span>
-            ) : (
-              <span className={`text-sm font-semibold tabular-nums ${
-                quote.changePercent === 0 ? 'text-muted' : 'text-ink'
-              }`}>
-                {quote.changePercent === 0 ? '±' : quote.changePercent > 0 ? '+' : '−'}{Math.abs(quote.changePercent).toFixed(2)}%
-              </span>
+            {input.trim() && (
+              <ul className="absolute z-20 mt-1 w-full max-h-72 overflow-y-auto rounded-field border border-border bg-card shadow-float">
+                {matches.map(m => (
+                  <li key={m.symbol}>
+                    <button
+                      type="button"
+                      onClick={() => pick(m.symbol)}
+                      className="w-full flex items-baseline gap-2 px-3 py-2 text-left bg-transparent hover:bg-surface transition-colors"
+                    >
+                      <span className="text-base font-semibold text-ink shrink-0">{m.symbol}</span>
+                      <span className="text-sm text-ink-2 truncate">{m.name}</span>
+                      {m.market === 'JP' && <span className="ml-auto shrink-0 text-xs text-muted">東証</span>}
+                    </button>
+                  </li>
+                ))}
+                {matches.length === 0 && (
+                  <li className="px-3 py-2 text-sm text-muted leading-relaxed">
+                    {searching ? '検索中…' : '一覧に見つかりませんでした。ティッカーを直接入力して Enter でも表示できます。'}
+                  </li>
+                )}
+              </ul>
             )}
-            <span className="text-sm text-muted ml-auto tabular-nums">
-              {quote.isMarketOpen ? '取引時間中' : '時間外'}・保有 {held}株
-            </span>
+          </form>
+
+          {/* ── 現在値（銘柄を選ぶまでは出さない）。変わったことを読み上げに伝える ── */}
+          <div aria-live="polite">
+            {symbol && (
+              <div className={s.quote}>
+                {loading && <p className={s.aux}>価格を取得中…</p>}
+
+                {/* 「その銘柄を知らない」と「データ源が落ちている」は原因も対処も違うので分けて出す。
+                    listed は /api/stocks/:symbol が返す «公式リスト由来の一覧にあるか»。 */}
+                {!loading && quoteError && (
+                  <div className="space-y-1">
+                    {/* listed===false（一覧に無いティッカー）は入力の誤り＝danger。それ以外はデータ取得の失敗
+                        （--warning-ink の定義「注意（データが古い・取得できなかった等）」に一致）＝warning-ink。 */}
+                    <p className={`text-base font-semibold ${listed === false ? 'text-danger' : 'text-warning-ink'}`}>
+                      {listed === false ? `${symbol} は一覧にありません` : '価格を取得できませんでした'}
+                    </p>
+                    <p className="text-sm text-ink-2 leading-normal">
+                      {listed === false ? (
+                        <>
+                          米国の主要取引所に上場する普通株の一覧に、このティッカーが見当たりません。
+                          綴りを確かめるか、上の検索から会社名で探してください
+                          （ETF・優先株・新規上場直後の銘柄は一覧に入っていません）。
+                        </>
+                      ) : (
+                        <>
+                          {quoteError} — 実データが取れないときは、代わりの数字を作らずここで止めます。
+                          時間をおいて試すか、別の銘柄を選んでください。
+                        </>
+                      )}
+                    </p>
+                  </div>
+                )}
+
+                {!loading && quote && (
+                  <div className={s.quoteRow}>
+                    <div className={s.quoteId}>
+                      <span className={s.ticker}>{quote.symbol}</span>
+                      <span className={s.company}>{quote.name}</span>
+                    </div>
+                    <div className={s.quoteNums}>
+                      <span className={s.price}>{usd(quote.price)}</span>
+                      {/* 損益から色を外す（DECISIONS.md 2026-09-24「損益から色を外す」）。
+                          正＝+／負＝−／ゼロ＝± を必ず付け、色は --ink に統一（ゼロだけ --muted）。
+                          前日比が取れない（null）ときは 0 や ± で埋めず「—」 */}
+                      {quote.changePercent == null ? (
+                        <span className={s.change} data-flat>—</span>
+                      ) : (
+                        <span className={s.change} data-flat={quote.changePercent === 0 || undefined}>
+                          {quote.changePercent === 0 ? '±' : quote.changePercent > 0 ? '+' : '−'}{Math.abs(quote.changePercent).toFixed(2)}%
+                        </span>
+                      )}
+                      <span className={s.session}>{quote.isMarketOpen ? '取引時間中' : '時間外'}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-        )}
-      </section>
+        </section>
 
-      {/* ── 判断を記録する ─────────────────────────────────────── */}
-      <section className={`${FACE} space-y-4`}>
-        <h2 className="text-h2 text-ink">あなたの判断</h2>
+        {/* ── 判断を記録する ─────────────────────────────────────── */}
+        <section aria-label="あなたの判断" className={`${s.face} ${s.decide}`}>
+          <div className={s.stack}>
 
-        {/* 買いと売りで «問うこと» が違うので、先にどちらかを選ぶ。
-            2つは同じ重さの副ボタン（DESIGN.md §6-1）。緑/赤で塗らない＝買いにも売りにも
-            誘導しない（DECISIONS 2026-09-10）。選択中は --brand-tint の下地＋--brand の輪郭 2px
-            （1px の枠＋内側 1px のリング。枠の太さを変えないので高さがぶれない）＋文字「選択中」。 */}
-        <div className="flex gap-2">
-          {(['buy', 'sell'] as const).map(a => (
-            <button
-              key={a}
-              type="button"
-              aria-pressed={action === a}
-              onClick={() => { setAction(a); setResult(null) }}
-              className={`flex-1 h-12 rounded-full inline-flex items-center justify-center gap-2 text-base font-semibold transition-colors ${FOCUS_RING} ${
-                action === a ? SELECTED : SECONDARY
-              }`}
-            >
-              <span>{a === 'buy' ? '▲ 買う' : '▼ 売る'}</span>
-              {action === a && <span className="text-caption font-normal">選択中</span>}
-            </button>
-          ))}
-        </div>
+            {/* 買いと売りで «問うこと» が違うので、先にどちらかを選ぶ。
+                2つは同じ重さの副ボタン（DESIGN.md §6-1）。緑/赤で塗らない＝買いにも売りにも
+                誘導しない（DECISIONS 2026-09-10）。選択中は --brand-tint の下地＋--brand の輪郭 2px
+                （1px の枠＋内側 1px のリング。枠の太さを変えないので高さがぶれない）＋文字「選択中」。 */}
+            <div role="group" aria-label="買うか売るか" className="flex gap-2">
+              {(['buy', 'sell'] as const).map(a => (
+                <button
+                  key={a}
+                  type="button"
+                  aria-pressed={action === a}
+                  onClick={() => { setAction(a); setResult(null) }}
+                  className={`flex-1 h-12 rounded-full inline-flex items-center justify-center gap-2 text-base font-semibold transition-colors ${FOCUS_RING} ${
+                    action === a ? SELECTED : SECONDARY
+                  }`}
+                >
+                  <span>{a === 'buy' ? '▲ 買う' : '▼ 売る'}</span>
+                  {action === a && <span className="text-caption font-normal">選択中</span>}
+                </button>
+              ))}
+            </div>
 
-        <div className="space-y-1.5">
-          <label htmlFor="shares" className="block text-sm text-ink-2">株数</label>
-          <input
-            id="shares"
-            type="number"
-            min={1}
-            value={shares}
-            onChange={e => setShares(e.target.value)}
-            aria-invalid={sharesShort || undefined}
-            aria-describedby={sharesShort ? 'shares-err' : undefined}
-            className={`w-32 tabular-nums ${FIELD} ${sharesShort ? FIELD_ERROR : FIELD_OK}`}
-          />
-          {quote && validShares && (
-            <p className="text-sm text-muted tabular-nums">概算 {usd(sharesNum * quote.price)}</p>
-          )}
-          {sharesShort && (
-            <p id="shares-err" className="text-sm text-danger tabular-nums">保有は{held}株です</p>
-          )}
-        </div>
+            <div>
+              <label htmlFor="shares" className={s.label}>株数</label>
+              <input
+                id="shares"
+                type="number"
+                min={1}
+                value={shares}
+                onChange={e => { setShares(e.target.value); setResult(null) }}
+                aria-invalid={sharesShort || undefined}
+                aria-describedby={sharesShort ? 'shares-err' : undefined}
+                className={`w-32 h-12 tabular-nums ${FIELD} ${sharesShort ? FIELD_ERROR : FIELD_OK}`}
+              />
+              {/* 保有を超える売りは入力の誤り。補助の行を誤りの文に替える（2行を重ねない） */}
+              {sharesShort ? (
+                <p id="shares-err" className="mt-2 text-sm leading-normal text-danger tabular-nums">保有は{held}株です</p>
+              ) : sharesAux && (
+                <p className={s.aux}>{sharesAux}</p>
+              )}
+            </div>
 
-        <div className={REASON_SKIN}>
-          <ReasonFields
-            fields={fieldsFor(action)}
-            parts={current}
-            onChange={setPart}
-            errors={errors.byKey}
-            touched={touched[action]}
-            onBlur={markTouched}
-            idPrefix={`trade-${action}`}
-          />
-        </div>
+            {/* 理由の欄。部品は凍結中なので、外の包み（s.reason）から字の大きさ・欄の間・ヒントの隠し方を当てる */}
+            <div className={s.reason}>
+              <div className={REASON_SKIN}>
+                <ReasonFields
+                  fields={fieldsFor(action)}
+                  parts={current}
+                  onChange={setPart}
+                  errors={errors.byKey}
+                  touched={touched[action]}
+                  onBlur={markTouched}
+                  idPrefix={`trade-${action}`}
+                />
+              </div>
+            </div>
 
-        {/* 記録の確定は主ボタン1つ（--brand の塗り＝白いピル・高さ 56px）。買い/売りで色を変えない。
-            押せないときは --surface の面＋--muted の文字にし、理由は下の文で示す。 */}
-        <button
-          type="button"
-          disabled={!canTrade}
-          onClick={submit}
-          className={`w-full h-14 rounded-full text-body font-semibold transition-colors bg-brand text-on-brand enabled:hover:bg-brand-strong enabled:active:translate-y-px disabled:border disabled:border-border disabled:bg-surface disabled:text-muted disabled:cursor-not-allowed ${FOCUS_RING}`}
-        >
-          {action === 'buy' ? '買いを記録する' : '売りを記録する'}
-        </button>
+            <div className={s.submit}>
+              {/* 記録の確定は主ボタン1つ（--brand の塗り＝白いピル・高さ 56px）。買い/売りで色を変えない。
+                  押せないときは --surface の面＋--muted の文字にし、理由は下の文で示す。 */}
+              <button
+                type="button"
+                aria-describedby={[showBlock && 'trade-block', sharesShort && 'shares-err'].filter(Boolean).join(' ') || undefined}
+                disabled={!canTrade}
+                onClick={submit}
+                className={`w-full h-14 rounded-full text-body font-semibold transition-colors bg-brand text-on-brand enabled:hover:bg-brand-strong enabled:active:translate-y-px disabled:border disabled:border-border disabled:bg-surface disabled:text-muted disabled:cursor-not-allowed ${FOCUS_RING}`}
+              >
+                {action === 'buy' ? '買いを記録する' : '売りを記録する'}
+              </button>
 
-        {!errors.ok && (
-          <p className="text-sm text-muted text-center leading-relaxed">
-            必須の問いを埋めると記録できます。理由のない取引は記録しません。
-          </p>
-        )}
+              {showBlock && <p id="trade-block" className={s.note}>{blockReason}</p>}
 
-        {/* 記録の成否。--success は「記録した・保存できた」の完了だけに使う（DECISIONS.md 2026-09-24
-            「損益から色を外す」の定義）ので、成功＝--success・失敗（サーバーの拒否理由＝入力の誤り）＝--danger。
-            components/TradeModal.tsx と同じ規則（SV1b レビュー W2）。文言は「記録しました」であって
-            良い判断だったという意味ではない（DESIGN.md §1-4: おすすめを出さない）。 */}
-        {result && (
-          <p role="status" className={`text-sm leading-relaxed ${result.ok ? 'text-success' : 'text-danger'}`}>
-            {result.msg}
-          </p>
-        )}
+              {/* 記録の成否。--success は「記録した・保存できた」の完了だけに使う（DECISIONS.md 2026-09-24
+                  「損益から色を外す」の定義）ので、成功＝--success・失敗（サーバーの拒否理由＝入力の誤り）＝--danger。
+                  components/TradeModal.tsx と同じ規則（SV1b レビュー W2）。文言は「記録しました」であって
+                  良い判断だったという意味ではない（DESIGN.md §1-4: おすすめを出さない）。 */}
+              {result && (
+                <p role="status" className={`text-sm leading-normal text-center ${result.ok ? 'text-success' : 'text-danger'}`}>
+                  {result.msg}
+                  {/* リンクは --brand の文字（下線は app/globals.css の @layer base が引く） */}
+                  {result.ok && <Link href="/review" className="text-brand hover:text-brand-strong ml-2">{labelOf('/review')} →</Link>}
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
 
-        {portfolio && (
-          <p className="text-sm text-muted tabular-nums pt-2 border-t border-border">
-            仮想の残高 {usd(portfolio.cash)}・保有 {portfolio.positions.length}銘柄
-            {/* リンクは --brand の文字（下線は app/globals.css の @layer base が引く） */}
-            <Link href="/review" className="text-brand hover:text-brand-strong ml-2">振り返る →</Link>
-          </p>
-        )}
-      </section>
-
-      <p className="text-sm text-ink-2 leading-relaxed max-w-[42rem]">
-        仮想資金による練習です。実際の証券口座・決済とは一切連携しません。
-        このページは特定の銘柄の売買を推奨するものではありません。
+      {/* 法務の1行（弱めない: 12px・--ink-2・地の上）。1文目はオーナーが選んだ文（2026-12-04・案B）、2文目は元の文のまま。
+          どちらも一字も変えない（scripts/check-theme.ts が照らす）。1文ずつ折り返す */}
+      <p className={s.legal}>
+        <span>仮想資金による練習で、実際の証券口座・決済とは一切連携しません。</span>
+        <span>このページは特定の銘柄の売買を推奨するものではありません。</span>
       </p>
     </div>
   )

@@ -1,0 +1,330 @@
+/**
+ * /trade（書く）の見た目（2026-12-04・正は docs/design/trade-2026-12-04/SPEC.md）。
+ *
+ * 器は2本: 見出しの帯（.head・最大 960px）と、入力の列（.grid・最大 --col）。次のスライスで横幅を広げるので、
+ * 列の幅は .page の局所変数 --col の1か所だけで持ち、子の要素に固定幅を書かない（例外は株数欄の w-32 だけ）。
+ *
+ * 奥行き（遠い順）: 地 → 光の玉（.titleGlow の疑似要素。上に乗るのは h1 だけ）→ 面2枚（--card＋1px --border＋上端の光沢）
+ * → くぼみ（入力欄は地の色）→ 最前面（記録ボタン＝白いピル1つ）。影・すりガラス・ぼかしは使わない。
+ *
+ * 光の玉: ホーム（components/entry/home.module.css の .heroGlow）と同じ作り方で、濃さを弱めた（藍 .40・水色 .16 まで）。
+ * 生の色は --orb-indigo・--orb-cyan の2つだけで、ホームと同じ値をここに写している（ホームのモジュールは読み込まない。
+ * app/globals.css には置かない）。rgb(var(--orb-…) / α) の形でしか使わない。静止（動かさない）。
+ *
+ * 書体（オーナー決定 D2）: /trade の中だけパソコンの標準書体。ヘッダー・フッター・他の画面は Geist＋Noto Sans JP のまま。
+ *
+ * 字の大きさは h1・28・17・16・14・12 の6段だけ。12px 未満を作らない。太さは 400／600／700（700 は h1 だけ）。
+ *
+ * 注意: CSS モジュールは Tailwind のクラスより強い（層の外にあるため）。Tailwind のクラスが付いた要素に同じ性質を
+ * 当てると黙って上書きするので、ここのクラスは Tailwind の色・大きさのクラスと同じ要素に重ねない
+ * （わざと上書きしているのは .reason の中＝凍結中の部品 ReasonFields の label・ヒント・欄の間だけ）。
+ * 値は scripts/check-theme.ts の「/trade の見た目」が固定している。
+ */
+
+.page {
+  --top-pad: 40px;           /* 上の余白（<768 40 / ≥768 72）。<main> の py-5（20px）の内側に足す */
+  --col: 680px;              /* 入力の列の最大幅。横幅を広げるときはここだけ変える */
+  --head-max: 960px;         /* 見出しの帯の最大幅 */
+  --r-card: 20px;            /* 面の角丸 */
+  --face-pad: 20px;          /* 面の内側の余白（<768 20 / ≥768 40） */
+  --orb-indigo: 94 92 230;   /* 光の玉・藍（ホームと同じ値） */
+  --orb-cyan: 100 210 255;   /* 光の玉・水色（ホームと同じ値） */
+  padding-top: var(--top-pad);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Segoe UI", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  /* 光の玉はスマホ幅で列より広い。横スクロールを作らないよう切るが、切る位置は画面の端にする
+     （列の端で切ると玉に縦の境目が出る）。<main> の左右の余白（px-4＝16px・640px 以上は px-6＝24px）の分だけ
+     器を外へ広げ、同じだけ内側の余白で戻す＝中身の位置と幅は変わらない */
+  --gutter: 16px;
+  margin-inline: calc(-1 * var(--gutter));
+  padding-inline: var(--gutter);
+  overflow-x: clip;
+}
+@media (min-width: 640px) {
+  .page { --gutter: 24px; }
+}
+.page :where(input, button, textarea) {
+  font-family: inherit;
+}
+@media (min-width: 768px) {
+  .page {
+    --top-pad: 72px;
+    --face-pad: 40px;
+  }
+}
+
+/* ── 見出しの帯 ─────────────────────────────────────────────────────── */
+.head {
+  max-width: var(--head-max);
+  margin: 0 auto;
+  text-align: center;
+}
+/* 見出しだけを包む。玉は疑似要素で、下端は見出しの下端（bottom: 0）。中に h1 以外を入れない */
+.titleGlow {
+  position: relative;
+  isolation: isolate;
+}
+.titleGlow::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(720px, 150vw);
+  top: calc(-1 * (var(--top-pad) + 20px));
+  bottom: 0;
+  background: radial-gradient(ellipse closest-side,
+    rgb(var(--orb-indigo) / .40) 0%,
+    rgb(var(--orb-indigo) / .30) 25%,
+    rgb(var(--orb-indigo) / .16) 50%,
+    rgb(var(--orb-indigo) / .06) 70%,
+    rgb(var(--orb-indigo) / .02) 85%,
+    rgb(var(--orb-indigo) / 0) 100%);
+}
+/* 水色は 1024px 以上だけ（スマホは藍のみ） */
+.titleGlow::after {
+  content: '';
+  display: none;
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  left: 72%;
+  transform: translateX(-50%);
+  width: min(440px, 40vw);
+  top: calc(-1 * (var(--top-pad) + 20px));
+  bottom: 30%;
+  background: radial-gradient(ellipse closest-side,
+    rgb(var(--orb-cyan) / .16) 0%,
+    rgb(var(--orb-cyan) / .12) 25%,
+    rgb(var(--orb-cyan) / .06) 50%,
+    rgb(var(--orb-cyan) / .02) 70%,
+    rgb(var(--orb-cyan) / .01) 85%,
+    rgb(var(--orb-cyan) / 0) 100%);
+}
+@media (min-width: 1024px) {
+  .titleGlow::after { display: block; }
+}
+.title {
+  margin: 0;
+  font-size: clamp(30px, 3.2vw + 18px, 56px);
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-feature-settings: 'palt';
+  text-wrap: balance;
+  color: var(--ink);
+}
+/* 折り返してよいのは句の境目だけ（「買う理由を書いて、」／「残す」） */
+.phrase {
+  display: inline-block;
+}
+
+/* ログインしていないときの1行（玉の外・注意色は使わない）。スマホは2段 */
+.login {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+}
+.login p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+@media (min-width: 768px) {
+  .login {
+    flex-direction: row;
+    justify-content: center;
+    gap: 16px;
+  }
+}
+
+/* ── 面（2枚） ──────────────────────────────────────────────────────── */
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  max-width: var(--col);
+  margin: 40px auto 0;
+}
+@media (min-width: 768px) {
+  .grid {
+    gap: 24px;
+    margin-top: 56px;
+  }
+}
+/* 検索の候補が面の外へはみ出して下の面に重なるので、はみ出しを切らない・重なりの順は .pick ＞ .decide で持つ */
+.face {
+  position: relative;
+  container-type: inline-size;
+  padding: var(--face-pad);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--ink) 5%, transparent) 0, transparent 160px), var(--card);
+}
+.pick { z-index: 2; }
+.decide { z-index: 1; }
+
+/* 面の中のまとまりの間 */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+/* 欄のラベル（銘柄・株数） */
+.label {
+  display: block;
+  margin: 0 0 12px;
+  font-size: 17px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--ink);
+}
+/* 補助の1行（概算・保有・取得中） */
+.aux {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 株価の行。取得中と取得後で高さが変わらないよう最小の高さを持つ。面の幅 480px 以上で1行・それ未満は2段 */
+.quote {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 72px;
+  margin-top: 20px;
+}
+.quote .aux { margin-top: 0; }
+.quoteRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px 16px;
+  align-items: baseline;
+}
+.quoteId,
+.quoteNums {
+  display: flex;
+  align-items: baseline;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.quoteNums { flex-wrap: wrap; }
+.ticker {
+  flex: none;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.company {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.price {
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+/* 前日比は色ではなく符号で示す。ゼロと「—」だけ --muted */
+.change {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.change[data-flat] { color: var(--muted); }
+.session {
+  font-size: 14px;
+  color: var(--muted);
+}
+@container (min-width: 480px) {
+  .quote { min-height: 64px; }
+  .quoteRow { grid-template-columns: minmax(0, 1fr) auto; }
+  .quoteNums { flex-wrap: nowrap; }
+}
+
+/* 記録ボタンのまとまり（ボタン → 12px → 押せない理由か成否の1行） */
+.submit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* ── 理由の欄（凍結中の部品 components/ReasonFields.tsx を外側から整える） ───────────
+   部品の構造: .reason > div（REASON_SKIN）> div（space-y-4）> div（1つの問い）> label・p（ヒント）・textarea・p（誤り） */
+.reason > div > div {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.reason > div > div > div { margin-block: 0; }
+.reason label {
+  margin-block: 0 12px;
+  font-size: 17px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.reason label span {
+  font-size: 14px;
+  font-weight: 400;
+  white-space: nowrap;   /* 「（必須）」を途中で折らない */
+}
+/* ヒントは画面から隠すだけで、読み上げには残す（消さない） */
+.reason label + p {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  margin: 0;
+}
+.reason textarea {
+  display: block;
+  margin-block-start: 0;
+}
+
+/* ── 法務の1行（弱めない: 12px 以上・--ink-2）。1文ずつ折り返す ─────────────── */
+.legal {
+  max-width: var(--col);
+  margin: 40px auto 0;
+  font-size: 12px;
+  line-height: 1.6;
+  font-weight: 400;
+  text-align: center;
+  color: var(--ink-2);
+}
+.legal span {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page :where(a, button, input, textarea) {
+    transition-duration: .01ms !important;
+  }
+}
+@media (forced-colors: active) {
+  .titleGlow::before,
+  .titleGlow::after {
+    display: none;
+  }
+}
