@@ -19,6 +19,10 @@
 //       8章の Supabase／Google の2行・9章の IP の保存期間、terms 第17条2項。外部リンクに target を付けない。
 //       同日の reviewer・legal-compliance の最終の文: 5章の見出しと前置き（「あなたを特定できる情報は送りません」が無い）・
 //       5章の Google の箇条・6章の一緒に送るもの・7章の検索欄・8章の Cookie の用途と Supabase の行
+//  (14) 規約改定の告知（出荷N・2026-12-11。文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md「出荷N の告知」）:
+//       /terms の日付の行の下に、効力の日（2026年12月18日）と改めた後の文が一字違わずにあり、引用（<blockquote>）で見せている。
+//       第2条2項の本文と TERMS_REVISED_AT はまだ変えていない（変えるのは 12/18 の出荷S1）。
+//       フッターに告知の1行と /terms へのリンクがある（出し分けない）。出荷S1 でこの (14) を「改定の履歴」の照合に替える
 
 import fs from 'fs'
 import path from 'path'
@@ -284,6 +288,41 @@ console.log('(13) 公開前の仕上げの文（2026-11-24）')
 
   // 本文そのものには穴が無い（残ってよいのは lib/legal/dates.ts の公開日だけ）
   check('2ページの本文に【 】が無い（残る穴は公開日だけ）', !pp.includes('【') && !tm.includes('【'))
+}
+
+console.log('(14) 規約改定の告知（出荷N・効力の日 2026-12-18）')
+{
+  const tm = src.terms
+  const LEAD = 'お知らせ: 2026年12月18日から、第2条2項を次の文に改めます。『書く』から仮想の資金の残高をなくすためです。改めた後の文:'
+  const NEW_TEXT = '本サービスは、売買の記録を残すだけで、売買そのものは行いません。実際のお金は1円も動きません。銀行口座や証券口座とつなぐ仕組みはなく、運営者が利用者のお金を預かることもありません。資産の運用もしません。「くらべる」などの試算で使う初期資金は、計算のための仮の金額です。'
+  const OLD_CLAUSE = '本サービスの売買は、すべて仮想の資金によるものです。<strong>実際のお金は1円も動きません。</strong> 銀行口座や証券口座とつなぐ仕組みはなく、運営者が利用者のお金を預かることもありません。資産の運用もしません。'
+  const iDate = tm.indexOf('{legalDateLine(TERMS_REVISED_AT, TERMS_ESTABLISHED_AT)}')
+  const iLead = tm.indexOf(LEAD)
+  const iNew = tm.indexOf(NEW_TEXT)
+  const iIntro = tm.indexOf('この規約は、InvestSim（以下「本サービス」）を使うときの決まりです。')
+  check('/terms: 告知の書き出し（効力の日 2026年12月18日・第2条2項・理由）が一字違わずに1回ある', iLead >= 0 && tm.split(LEAD).length === 2)
+  check('/terms: 改めた後の文が一字違わずに1回ある', iNew >= 0 && tm.split(NEW_TEXT).length === 2)
+  check('/terms: 告知は日付の行の下・前文より上（書き出し → 改めた後の文の順）', iDate >= 0 && iDate < iLead && iLead < iNew && iNew < iIntro)
+  check('/terms: 改めた後の文は引用（<blockquote>）の中で、左の線は既存のトークン（border-border）',
+    new RegExp(`<blockquote className="[^"]*\\bborder-l-2 border-border\\b[^"]*">\\s*${NEW_TEXT}\\s*</blockquote>`).test(tm))
+  check('/terms: 告知を出し分けていない（日付の行から前文までに && ・三項が無い）', iDate >= 0 && iIntro > iDate && !/&&|\?\s*\(|\?\s*</.test(tm.slice(iDate + 60, iIntro)))
+  check('/terms: 第2条2項の本文はまだ今の文のまま（変えるのは 12/18 の出荷S1）', tm.includes(OLD_CLAUSE))
+  check("lib/legal/dates.ts: TERMS_REVISED_AT はまだ '2026-12-18' でない（告知の間は変えない）", TERMS_REVISED_AT !== '2026-12-18')
+
+  const footer = /<footer[\s\S]*?<\/footer>/.exec(strip(read('app/layout.tsx')))?.[0] ?? ''
+  const FOOT = '2026年12月18日に利用規約の第2条を改めます。'
+  const line = footer.split('\n').find(l => l.includes(FOOT)) ?? ''
+  check('フッター: 告知の1行「2026年12月18日に利用規約の第2条を改めます。」が1回だけ', footer.split(FOOT).length === 2)
+  check('フッター: 告知の行に /terms への <Link> がある', /<Link href="\/terms"[^>]*>[^<]+<\/Link>/.test(line))
+  {
+    const iFoot = footer.indexOf(FOOT)
+    const pOpen = footer.lastIndexOf('<p className="', iFoot)
+    const cls = /^<p className="([^"]*)">/.exec(footer.slice(pOpen))?.[1] ?? ''
+    check('フッター: 告知の行はほかの行と同じ大きさ・色（text-small text-muted・12px 未満にしない）', iFoot >= 0 && cls === 'text-small text-muted' && !SMALL_CLASS.test(line))
+    const before = iFoot >= 0 ? footer.slice(Math.max(0, pOpen - 40), pOpen) : ''
+    check('フッター: 告知の行を出し分けていない（&& / 三項の中に無い）', iFoot >= 0 && !/(&&|\?)\s*\(?\s*$/.test(before))
+  }
+  check('告知の文に【 】を使っていない', !LEAD.includes('【') && !NEW_TEXT.includes('【') && !line.includes('【'))
 }
 
 console.log(`\nPASS ${passed} 件${failed ? `・FAIL ${failed} 件` : ''}`)

@@ -45,6 +45,17 @@ export default function TermsPage() {
 
       <p className="text-small text-ink-2 mt-2">{legalDateLine(TERMS_REVISED_AT, TERMS_ESTABLISHED_AT)}</p>
 
+      {/* 改定の告知（出荷N・2026-12-11。第14条2項＝効力の日より前に、変えること・変えた後の内容・効力の日を知らせる）。
+          文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md「出荷N の告知」。一字も変えない。
+          第2条2項の本文はまだ変えない。2026-12-18 の出荷S1 で本文を差し替え、この告知を「改定の履歴」の1行に替える。
+          改めた後の文は <blockquote>（左の線は既存の --border）で引用だと分かるようにする。検査: scripts/check-legal-pages.ts (14) */}
+      <div className="mt-6">
+        <p className="text-body text-ink">お知らせ: 2026年12月18日から、第2条2項を次の文に改めます。『書く』から仮想の資金の残高をなくすためです。改めた後の文:</p>
+        <blockquote className="text-body text-ink mt-3 border-l-2 border-border pl-4">
+          本サービスは、売買の記録を残すだけで、売買そのものは行いません。実際のお金は1円も動きません。銀行口座や証券口座とつなぐ仕組みはなく、運営者が利用者のお金を預かることもありません。資産の運用もしません。「くらべる」などの試算で使う初期資金は、計算のための仮の金額です。
+        </blockquote>
+      </div>
+
       <P>この規約は、InvestSim（以下「本サービス」）を使うときの決まりです。本サービスを使う前にお読みください。ログインすると、この規約とプライバシーポリシーに同意したものとします。</P>
 
       <H2>第1条（言葉の意味）</H2>

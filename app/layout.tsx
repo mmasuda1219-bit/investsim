@@ -97,6 +97,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <Link href="/watch" className="text-brand hover:underline">AIの判断を読む（ログイン不要）</Link>
               </p>
             )}
+            {/* 利用規約の改定の告知（出荷N・2026-12-11。文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md）。
+                誰にでも同じ1行を出す（出し分けない）。2026-12-18 の出荷S1 で外す。検査: scripts/check-legal-pages.ts (14) */}
+            <p className="text-small text-muted">
+              2026年12月18日に利用規約の第2条を改めます。 <Link href="/terms" className="text-brand hover:underline">お知らせを読む</Link>
+            </p>
             <p className="text-small text-muted">
               現在は無料で公開しています。将来、有料の機能を作る可能性があります。
             </p>
