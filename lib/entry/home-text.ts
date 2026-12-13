@@ -13,7 +13,7 @@ import { composeFrom, fieldsFor } from '@/lib/trade/reason'
  *    △（直す）の行は修正文を、○の行は使う文を**一字も変えずに**定数にしている。新しい言い回しをここで作らない
  *    （迷ったら LEGAL の文か既存の定数）。scripts/check-entry.ts が LEGAL の文と一字違わないことを照合する
  *  - **既存の法務の定数はここに写さない**: DISCLAIMER_TEXT（components/ui/Disclaimer.tsx）・NOTE_AI（components/entry/fragments.tsx）・
- *    PICK_NOTE（page.tsx の中）・「仮想資金の練習です。売買で実際のお金は1円も動きません。」（page.tsx のヒーローに文字で）・
+ *    PICK_NOTE（page.tsx の中）・「記録するだけの練習です。売買で実際のお金は1円も動きません。」（page.tsx のヒーローに文字で。2026-12-10 出荷S1 で1文目を改めた）・
  *    QUADRANT_NAME_NOTE（lib/review/report/text.ts）は、使う側が元の定数を import する（二重管理で片方だけ変わるのを防ぐ）
  *  - 数（営業日・回数・件数・点の線）は定数から組み立てる。直書きしない（MIN_ELAPSED_BUSINESS_DAYS・MIN_RECORDS・
  *    MIN_RECORDS_FOR_TENDENCY・PROCESS_THRESHOLD。「問いは3つ」の 3 と欄の名も lib/trade/reason.ts の fieldsFor('buy') から）
@@ -45,7 +45,7 @@ export const WHO_ITEMS = [
   // 行7 △: /learn に自動スクリーニングがあるので「銘柄は選びません」と言い切らない
   { title: '銘柄を勧めません', body: '選ぶのはあなたです。このサイトは、あなたが書いた理由を残し、あとでその後の株価と並べます。' },
   // 行8 △軽: 見出しに「売買で」を足して有利誤認の芽を摘む
-  { title: '売買で実際のお金は動きません', body: '仮想資金で売買を記録します。過去に実際に買った株を、あとから記録することもできます。' },
+  { title: '売買で実際のお金は動きません', body: '売買は、記録として残すだけです。過去に実際に買った株を、あとから記録することもできます。' },
 ] as const
 
 // ── memo（判断メモの記入例・架空。LEGAL 行9〜13・45・論点6） ────────────────────
@@ -170,7 +170,7 @@ export const NOT_ITEMS = [
 // ── faq（LEGAL 行34〜39。<dl> で全部見せる・<details> にしない） ─────────────
 export const FAQ_H2 = 'よくある質問'
 /** Q1（行35 ○） */
-export const FAQ_Q1 = { q: '実際に株を持っていなくても使えますか。', a: '使えます。仮想資金で売買を記録します。過去に実際に買った株を、あとから記録することもできます。' } as const
+export const FAQ_Q1 = { q: '実際に株を持っていなくても使えますか。', a: '使えます。売買は記録として残すだけで、実際のお金は動きません。過去に実際に買った株を、あとから記録することもできます。' } as const
 /** Q2（行36 △。OUTCOME_DEFINITION と一致させた文） */
 export const FAQ_Q2 = {
   q: '結果はどうやって決まりますか。',

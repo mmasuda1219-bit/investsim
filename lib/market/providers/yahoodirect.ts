@@ -132,7 +132,8 @@ export async function yfDirectGetQuote(symbol: string): Promise<StockQuote> {
     currency,
     market: detectMarket(symbol),
     isMarketOpen: meta.marketState === 'REGULAR',
-    lastUpdated: new Date(meta.regularMarketTime * 1000).toISOString(),
+    // 取得元が返した時点。読めないときは ''（いまの時刻で埋めない。画面は「時点が分かりません」と書く）
+    lastUpdated: Number.isFinite(meta.regularMarketTime) ? new Date(meta.regularMarketTime * 1000).toISOString() : '',
   }
 }
 

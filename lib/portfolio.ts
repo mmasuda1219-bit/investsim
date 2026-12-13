@@ -1,9 +1,13 @@
 // ポートフォリオの «形» と、画面から呼ぶAPIクライアント。
 //
-// 2026-09-03 以前はこのファイルが localStorage を直接読み書きし、残高チェックなどの
+// 2026-09-03 以前はこのファイルが localStorage を直接読み書きし、保有株数などの
 // ルール判定もここ（ブラウザ内）で行っていた。アカウント化にあたり、保存先はDBへ、
 // 判定はサーバーへ移した（オーナー決定・DECISIONS 2026-09-03）。
-// 実体は lib/portfolio/server.ts と supabase/migrations/0006 の execute_trade。
+// 実体は lib/portfolio/server.ts と supabase/migrations/0011 の record_practice_trade。
+//
+// 2026-12-10（出荷S1）: お金の残高（cash・INITIAL_CASH・getPortfolioValue）をなくした。
+// 記録するのは銘柄・買うか売るか・株数・その時の株価・理由だけで、数えるのは持ち株の数だけ。
+// ドルと円の金額を足す関数をここに置かない（DECISIONS 2026-12-10 不変条件1）。
 //
 // このファイルはブラウザ・サーバーの両方から読まれる（型と定数を共有するため）。
 // 'use client' は付けない。fetch を使う関数は画面（クライアントコンポーネント）からのみ呼ぶこと。
@@ -40,12 +44,9 @@ export interface Trade {
 }
 
 export interface Portfolio {
-  cash: number
   positions: Position[]
   trades: Trade[]
 }
-
-export const INITIAL_CASH = 100_000  // $100,000 starting capital
 
 /**
  * 理由の最低文字数。/trade・TradeModal・APIの3か所で同じ値を使う。
@@ -75,19 +76,18 @@ async function load(path: string, init?: RequestInit): Promise<LoadResult> {
   }
 }
 
-/** ログイン中の利用者の現金・持ち株・取引記録を取得する。 */
+/** ログイン中の利用者の持ち株・取引記録を取得する。 */
 export function fetchPortfolio(): Promise<LoadResult> {
   return load('/api/portfolio')
 }
 
-/** 現金・持ち株・取引記録を初期状態に戻す。取り消せないので呼ぶ前に必ず確認を取ること。 */
+/** 持ち株・取引記録を初期状態に戻す。取り消せないので呼ぶ前に必ず確認を取ること。 */
 export function requestReset(): Promise<LoadResult> {
   return load('/api/portfolio/reset', { method: 'POST' })
 }
 
 /**
- * 売買を1回実行する。残高・持ち株の判定はサーバーが行うので、ここでは投げるだけ。
- * 画面側で先に残高を判定して出し分けると、サーバーの判定と二重になっていつか食い違う。
+ * 売買を1回記録する。保有株数・100株単位の最終の判定はサーバーが行うので、ここでは投げるだけ。
  */
 export async function submitTrade(input: {
   symbol: string
@@ -120,7 +120,7 @@ export type PastTradeResult =
 
 /**
  * 過去にやった取引を1件«記録»する。練習場の売買とは別物で、
- * **仮想の現金・持ち株は動かない**（migration 0007 の record_past_trade）。
+ * **記録上の持ち株は動かない**（migration 0007 の record_past_trade）。
  */
 export async function submitPastTrade(input: {
   symbol: string
@@ -162,9 +162,4 @@ export async function deletePastTrade(tradeId: string): Promise<PastTradeResult>
   } catch {
     return { ok: false, message: '通信できませんでした' }
   }
-}
-
-// ── 純関数（サーバー・クライアント共通）──────────────────────
-export function getPortfolioValue(positions: Position[], prices: Record<string, number>): number {
-  return positions.reduce((sum, pos) => sum + pos.shares * (prices[pos.symbol] ?? pos.avgCost), 0)
 }

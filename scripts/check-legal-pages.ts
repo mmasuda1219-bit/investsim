@@ -13,16 +13,19 @@
 //  (8) PP に 3章2項の文（「決まった規則で照らし合わせ」）と 6章の「現在、外部の AI に送っていません」がある
 //  (9) 穴の数（本文中の「【」）。--ship のときだけ 1つでも残っていれば落とす
 //  (10) lib/features.ts の LAB_CRITIQUE_AI が false のまま
-//  (11) 日付: REVISED_AT が入っているのに ESTABLISHED_AT が null なら落とす・null でない値は 'YYYY-MM-DD'
+//  (11) 日付: REVISED_AT が入っているのに ESTABLISHED_AT が null なら落とす・null でない値は 'YYYY-MM-DD'。
+//       --ship のときだけ: TERMS_REVISED_AT と PRIVACY_REVISED_AT が今日（日本時間）以前（効力の日より前に本番へ出さないための守り。
+//       2026-12-13 レビュー W2。規約の改定は 2026-12-18 なので、その日より前の --ship はここで落ちるのが正しい）
 //  (12) metadata: 2ページの title・description が仕様の文字と一致・robots を書いていない
 //  (13) 公開前の仕上げ（2026-11-24 legal-compliance 改訂案）の文を固定: PP 2章(4)・5章の表とリンク3本・6章の例外・
 //       8章の Supabase／Google の2行・9章の IP の保存期間、terms 第17条2項。外部リンクに target を付けない。
 //       同日の reviewer・legal-compliance の最終の文: 5章の見出しと前置き（「あなたを特定できる情報は送りません」が無い）・
 //       5章の Google の箇条・6章の一緒に送るもの・7章の検索欄・8章の Cookie の用途と Supabase の行
-//  (14) 規約改定の告知（出荷N・2026-12-11。文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md「出荷N の告知」）:
-//       /terms の日付の行の下に、効力の日（2026年12月18日）と改めた後の文が一字違わずにあり、引用（<blockquote>）で見せている。
-//       第2条2項の本文と TERMS_REVISED_AT はまだ変えていない（変えるのは 12/18 の出荷S1）。
-//       フッターに告知の1行と /terms へのリンクがある（出し分けない）。出荷S1 でこの (14) を「改定の履歴」の照合に替える
+//  (14) 規約の改定（出荷S1・効力の日 2026-12-18。文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md #2）:
+//       第2条2項が新しい文（「売買の記録を残すだけ」）に一字違わずに替わり、古い文（「すべて仮想の資金によるもの」）が無い。
+//       TERMS_REVISED_AT は '2026-12-18'（制定日は変えない）。日付の行の下に「改定の履歴: 2026年12月18日 第2条2項」の1行がある（出し分けない）。
+//       2026-12-11〜17 に出していた告知（出荷N。/terms の引用とフッターの1行）は外してある。
+//       ※ 出荷N の間は、この (14) は「告知がある・本文はまだ変えていない」ことを見ていた（fdcd523）
 
 import fs from 'fs'
 import path from 'path'
@@ -174,13 +177,21 @@ console.log('(11) 日付の定数')
     check(`${k}: null でない値は 'YYYY-MM-DD'`, [rev, est].every(v => v === null || DATE_RE.test(v)), `REVISED=${rev} ESTABLISHED=${est}`)
     check(`${k}: ESTABLISHED_AT は REVISED_AT より後でない`, rev === null || est === null || est <= rev)
   }
+  // 今日（日本時間）の 'YYYY-MM-DD'。en-CA は年-月-日の順で書く
+  const todayJst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  const future = pairs.filter(([, rev]) => rev !== null && rev > todayJst).map(([k, rev]) => `${k}_REVISED_AT=${rev}`)
+  if (SHIP) {
+    check(`最終改定日が今日（日本時間 ${todayJst}）以前（--ship。効力の日より前に本番へ出さない）`, DATE_RE.test(todayJst) && future.length === 0, `${future.join('・')} は今日より先`)
+  } else {
+    console.log(`  情報: 今日（日本時間）は ${todayJst}。${future.length ? `${future.join('・')} は今日より先（--ship では落とす）` : '最終改定日はどれも今日以前'}`)
+  }
 }
 
 console.log('(12) metadata')
 {
   const SPEC = {
     privacy: { title: 'プライバシーポリシー — InvestSim', description: 'InvestSim が集める情報、使う目的、外部の事業者、開示などの求め方。' },
-    terms: { title: '利用規約 — InvestSim', description: 'InvestSim を使うときの決まり。仮想資金の練習場で、売買の推奨や投資助言ではありません。' },
+    terms: { title: '利用規約 — InvestSim', description: 'InvestSim を使うときの決まり。実際のお金が動かない練習場で、売買の推奨や投資助言ではありません。' },
   } as const
   for (const k of ['privacy', 'terms'] as const) {
     const meta = /export const metadata: Metadata = \{([\s\S]*?)\n\}/.exec(src[k])?.[1] ?? ''
@@ -290,39 +301,44 @@ console.log('(13) 公開前の仕上げの文（2026-11-24）')
   check('2ページの本文に【 】が無い（残る穴は公開日だけ）', !pp.includes('【') && !tm.includes('【'))
 }
 
-console.log('(14) 規約改定の告知（出荷N・効力の日 2026-12-18）')
+console.log('(14) 規約の改定（出荷S1・効力の日 2026-12-18）と、改定の履歴')
 {
   const tm = src.terms
-  const LEAD = 'お知らせ: 2026年12月18日から、第2条2項を次の文に改めます。『書く』から仮想の資金の残高をなくすためです。改めた後の文:'
-  const NEW_TEXT = '本サービスは、売買の記録を残すだけで、売買そのものは行いません。実際のお金は1円も動きません。銀行口座や証券口座とつなぐ仕組みはなく、運営者が利用者のお金を預かることもありません。資産の運用もしません。「くらべる」などの試算で使う初期資金は、計算のための仮の金額です。'
-  const OLD_CLAUSE = '本サービスの売買は、すべて仮想の資金によるものです。<strong>実際のお金は1円も動きません。</strong> 銀行口座や証券口座とつなぐ仕組みはなく、運営者が利用者のお金を預かることもありません。資産の運用もしません。'
-  const iDate = tm.indexOf('{legalDateLine(TERMS_REVISED_AT, TERMS_ESTABLISHED_AT)}')
-  const iLead = tm.indexOf(LEAD)
-  const iNew = tm.indexOf(NEW_TEXT)
-  const iIntro = tm.indexOf('この規約は、InvestSim（以下「本サービス」）を使うときの決まりです。')
-  check('/terms: 告知の書き出し（効力の日 2026年12月18日・第2条2項・理由）が一字違わずに1回ある', iLead >= 0 && tm.split(LEAD).length === 2)
-  check('/terms: 改めた後の文が一字違わずに1回ある', iNew >= 0 && tm.split(NEW_TEXT).length === 2)
-  check('/terms: 告知は日付の行の下・前文より上（書き出し → 改めた後の文の順）', iDate >= 0 && iDate < iLead && iLead < iNew && iNew < iIntro)
-  check('/terms: 改めた後の文は引用（<blockquote>）の中で、左の線は既存のトークン（border-border）',
-    new RegExp(`<blockquote className="[^"]*\\bborder-l-2 border-border\\b[^"]*">\\s*${NEW_TEXT}\\s*</blockquote>`).test(tm))
-  check('/terms: 告知を出し分けていない（日付の行から前文までに && ・三項が無い）', iDate >= 0 && iIntro > iDate && !/&&|\?\s*\(|\?\s*</.test(tm.slice(iDate + 60, iIntro)))
-  check('/terms: 第2条2項の本文はまだ今の文のまま（変えるのは 12/18 の出荷S1）', tm.includes(OLD_CLAUSE))
-  check("lib/legal/dates.ts: TERMS_REVISED_AT はまだ '2026-12-18' でない（告知の間は変えない）", TERMS_REVISED_AT !== '2026-12-18')
+  // 文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md #2（一字も変えない）
+  const NEW_CLAUSE = '本サービスは、売買の記録を残すだけで、売買そのものは行いません。<strong>実際のお金は1円も動きません。</strong> 銀行口座や証券口座とつなぐ仕組みはなく、運営者が利用者のお金を預かることもありません。資産の運用もしません。「くらべる」などの試算で使う初期資金は、計算のための仮の金額です。'
+  const HISTORY = '改定の履歴: 2026年12月18日 第2条2項'
+  const i2 = tm.indexOf('第2条（本サービスの内容）')
+  const i3 = tm.indexOf('第3条（')
+  const clause2 = i2 >= 0 && i3 > i2 ? tm.slice(i2, i3) : ''
+  check('/terms 第2条2項: 新しい文が一字違わずに1回ある（第2条の中）', clause2.split(NEW_CLAUSE).length === 2 && tm.split(NEW_CLAUSE).length === 2)
+  check('/terms 第2条2項: 「本サービスは、売買の記録を残すだけで、売買そのものは行いません。」と「計算のための仮の金額です。」がある',
+    clause2.includes('本サービスは、売買の記録を残すだけで、売買そのものは行いません。') && clause2.includes('計算のための仮の金額です。'))
+  check('/terms: 古い文「すべて仮想の資金によるもの」がどこにも無い', !tm.includes('すべて仮想の資金によるもの'))
+  check('/terms 第2条2項: 「実際のお金は1円も動きません。」は太字のまま（弱めない）', clause2.includes('<strong>実際のお金は1円も動きません。</strong>'))
+  check("lib/legal/dates.ts: TERMS_REVISED_AT は '2026-12-18'・TERMS_ESTABLISHED_AT は '2026-12-04' のまま（制定日は変えない）",
+    TERMS_REVISED_AT === '2026-12-18' && TERMS_ESTABLISHED_AT === '2026-12-04', `REVISED=${TERMS_REVISED_AT} ESTABLISHED=${TERMS_ESTABLISHED_AT}`)
+  check('日付の行に「最終改定日: 2026年12月18日」が出る', legalDateLine(TERMS_REVISED_AT, TERMS_ESTABLISHED_AT) === '制定日: 2026年12月4日　最終改定日: 2026年12月18日')
 
-  const footer = /<footer[\s\S]*?<\/footer>/.exec(strip(read('app/layout.tsx')))?.[0] ?? ''
-  const FOOT = '2026年12月18日に利用規約の第2条を改めます。'
-  const line = footer.split('\n').find(l => l.includes(FOOT)) ?? ''
-  check('フッター: 告知の1行「2026年12月18日に利用規約の第2条を改めます。」が1回だけ', footer.split(FOOT).length === 2)
-  check('フッター: 告知の行に /terms への <Link> がある', /<Link href="\/terms"[^>]*>[^<]+<\/Link>/.test(line))
+  // 改定の履歴: 日付の行の下・前文より上に1行。出し分けない
+  const iDate = tm.indexOf('{legalDateLine(TERMS_REVISED_AT, TERMS_ESTABLISHED_AT)}')
+  const iHist = tm.indexOf(HISTORY)
+  const iIntro = tm.indexOf('この規約は、InvestSim（以下「本サービス」）を使うときの決まりです。')
+  check('/terms: 「改定の履歴: 2026年12月18日 第2条2項」が一字違わずに1回ある', iHist >= 0 && tm.split(HISTORY).length === 2 && tm.split('改定の履歴').length === 2)
+  check('/terms: 改定の履歴は日付の行の下・前文より上', iDate >= 0 && iDate < iHist && iHist < iIntro)
   {
-    const iFoot = footer.indexOf(FOOT)
-    const pOpen = footer.lastIndexOf('<p className="', iFoot)
-    const cls = /^<p className="([^"]*)">/.exec(footer.slice(pOpen))?.[1] ?? ''
-    check('フッター: 告知の行はほかの行と同じ大きさ・色（text-small text-muted・12px 未満にしない）', iFoot >= 0 && cls === 'text-small text-muted' && !SMALL_CLASS.test(line))
-    const before = iFoot >= 0 ? footer.slice(Math.max(0, pOpen - 40), pOpen) : ''
-    check('フッター: 告知の行を出し分けていない（&& / 三項の中に無い）', iFoot >= 0 && !/(&&|\?)\s*\(?\s*$/.test(before))
+    const pOpen = tm.lastIndexOf('<p className="', iHist)
+    const cls = /^<p className="([^"]*)">/.exec(tm.slice(pOpen))?.[1] ?? ''
+    check('/terms: 改定の履歴の行は 12px 以上・--ink-2（日付の行と同じ text-small text-ink-2。薄めない）',
+      iHist >= 0 && cls.split(' ').includes('text-small') && cls.split(' ').includes('text-ink-2') && !SMALL_CLASS.test(cls) && !/opacity/.test(cls), cls)
+    check('/terms: 改定の履歴を出し分けていない（日付の行から前文までに && ・三項が無い）', iDate >= 0 && iIntro > iDate && !/&&|\?\s*\(|\?\s*</.test(tm.slice(iDate + 60, iIntro)))
   }
-  check('告知の文に【 】を使っていない', !LEAD.includes('【') && !NEW_TEXT.includes('【') && !line.includes('【'))
+
+  // 告知（出荷N・2026-12-11〜17）は外した: /terms の日付の下の「お知らせ」と引用、フッターの1行
+  check('/terms: 告知（「お知らせ: 2026年12月18日から、…」と <blockquote>）は外した', !tm.includes('お知らせ:') && !tm.includes('に改めます') && !/<blockquote\b/.test(tm))
+  const footer = /<footer[\s\S]*?<\/footer>/.exec(strip(read('app/layout.tsx')))?.[0] ?? ''
+  check('フッター: 告知の1行（「2026年12月18日に利用規約の第2条を改めます。」「お知らせを読む」）は外した', footer.length > 0 && !footer.includes('利用規約の第2条を改めます') && !footer.includes('お知らせを読む'))
+  check('フッター: /terms へのリンクは運営者の行の1本だけに戻った', (footer.match(/<Link href="\/terms"/g) ?? []).length === 1)
+  check('改定の履歴・新しい文に【 】を使っていない', !HISTORY.includes('【') && !NEW_CLAUSE.includes('【'))
 }
 
 console.log(`\nPASS ${passed} 件${failed ? `・FAIL ${failed} 件` : ''}`)

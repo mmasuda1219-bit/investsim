@@ -85,7 +85,7 @@ export default async function StockPage({ params, searchParams }: Props) {
         <div className="bg-card rounded-card px-4 py-5 space-y-1">
           <p className="text-body text-warning-ink">{symbol} の株価を取得できませんでした</p>
           <p className="text-body text-ink-2 max-w-[42rem]">
-            株価のデータ源（Yahoo Finance など）から、この銘柄の値を受け取れませんでした。実データが取れないときは、代わりの数字を作らずここで止めます。このページからの売買もできません。
+            株価のデータ源（Yahoo Finance など）から、この銘柄の値を受け取れませんでした。実データが取れないときは、代わりの数字を作らずここで止めます。このページからの記録もできません。
           </p>
           <p className="text-body text-ink-2 max-w-[42rem]">
             時間をおいて再読み込みしてください。銘柄コードの綴りが違う場合は、正しいコードで開き直してください。

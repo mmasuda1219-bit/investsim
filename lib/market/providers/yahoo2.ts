@@ -92,10 +92,16 @@ function num(v: unknown): number | undefined {
   return typeof v === 'number' && Number.isFinite(v) ? v : undefined
 }
 
-function toIso(t: unknown): string {
-  if (!t) return new Date().toISOString()
+/**
+ * 株価の時点（取得元が返した regularMarketTime）を ISO の文字列にする。
+ * **読めないときは '' を返す**（いまの時刻で埋めない。原則9。2026-12-13 レビュー W1）。
+ * 画面は '' を「時点が分かりません」と書く（lib/market/universe-core.ts の quoteSourceNote）。
+ * 以前はここで new Date() を入れていて、取得した時刻が「株価の時点」として画面に出ていた。
+ */
+function quoteTimeIso(t: unknown): string {
+  if (!t) return ''
   const d = t instanceof Date ? t : typeof t === 'number' ? new Date(t * 1000) : new Date(t as string)
-  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString()
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString()
 }
 
 /**
@@ -140,7 +146,7 @@ export async function yf2QuoteFromChartMeta(symbol: string): Promise<StockQuote>
       ? Date.now() / 1000 >= meta.currentTradingPeriod.regular.start &&
         Date.now() / 1000 < meta.currentTradingPeriod.regular.end
       : false,
-    lastUpdated: toIso(meta.regularMarketTime),
+    lastUpdated: quoteTimeIso(meta.regularMarketTime),
   }
 }
 
@@ -177,7 +183,7 @@ export async function yf2GetQuote(symbol: string): Promise<StockQuote> {
       currency,
       market: detectMarket(symbol),
       isMarketOpen: q.marketState === 'REGULAR',
-      lastUpdated: toIso(q.regularMarketTime),
+      lastUpdated: quoteTimeIso(q.regularMarketTime),
     }
   } catch {
     // v7 quote blocked/failed → derive from the more resilient v8 chart meta.

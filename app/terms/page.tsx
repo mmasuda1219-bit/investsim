@@ -10,6 +10,9 @@ import { TERMS_REVISED_AT, TERMS_ESTABLISHED_AT, legalDateLine } from '@/lib/leg
  *    2026-11-10 オーナー回答で第17条2項の裁判所の穴を「横浜地方裁判所」で埋めた。
  *    2026-11-24 オーナー決定・legal-compliance 改訂案で、第17条2項を「法令で定める管轄裁判所のほか、横浜地方裁判所も」に改め、
  *    「専属的」の【要弁護士確認】を消した（専属にしない＝消費者が法令どおりの裁判所も選べる）。本文の【 】はこれで無くなった。
+ *    2026-12-18（出荷S1）: 第2条2項を「売買の記録を残すだけ」の文に改めた（『書く』から仮想の資金の残高をなくしたため。
+ *    2026-12-11 から日付の行の下とフッターで告知した。文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md #2）。
+ *    告知は外し、日付の行の下に「改定の履歴」の1行を置いた。
  *  - 第2条の末尾に <Disclaimer part="general" />。免責の文（DISCLAIMER_TEXT）はここに書き写さない（文言は部品の1か所）。
  *  - サーバーコンポーネント・静的。cookies・headers・session・auth を読まない（誰が開いても同じ中身）。
  *  - robots を書かない（検索に載ってよい）。app/sitemap.ts に載せる。
@@ -19,7 +22,7 @@ import { TERMS_REVISED_AT, TERMS_ESTABLISHED_AT, legalDateLine } from '@/lib/leg
 
 export const metadata: Metadata = {
   title: '利用規約 — InvestSim',
-  description: 'InvestSim を使うときの決まり。仮想資金の練習場で、売買の推奨や投資助言ではありません。',
+  description: 'InvestSim を使うときの決まり。実際のお金が動かない練習場で、売買の推奨や投資助言ではありません。',
 }
 
 function H2({ children }: { children: React.ReactNode }) {
@@ -45,16 +48,9 @@ export default function TermsPage() {
 
       <p className="text-small text-ink-2 mt-2">{legalDateLine(TERMS_REVISED_AT, TERMS_ESTABLISHED_AT)}</p>
 
-      {/* 改定の告知（出荷N・2026-12-11。第14条2項＝効力の日より前に、変えること・変えた後の内容・効力の日を知らせる）。
-          文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md「出荷N の告知」。一字も変えない。
-          第2条2項の本文はまだ変えない。2026-12-18 の出荷S1 で本文を差し替え、この告知を「改定の履歴」の1行に替える。
-          改めた後の文は <blockquote>（左の線は既存の --border）で引用だと分かるようにする。検査: scripts/check-legal-pages.ts (14) */}
-      <div className="mt-6">
-        <p className="text-body text-ink">お知らせ: 2026年12月18日から、第2条2項を次の文に改めます。『書く』から仮想の資金の残高をなくすためです。改めた後の文:</p>
-        <blockquote className="text-body text-ink mt-3 border-l-2 border-border pl-4">
-          本サービスは、売買の記録を残すだけで、売買そのものは行いません。実際のお金は1円も動きません。銀行口座や証券口座とつなぐ仕組みはなく、運営者が利用者のお金を預かることもありません。資産の運用もしません。「くらべる」などの試算で使う初期資金は、計算のための仮の金額です。
-        </blockquote>
-      </div>
+      {/* 改定の履歴（出荷S1・2026-12-18）。2026-12-11 から出していた告知（出荷N）を、効力の日にこの1行へ替えた。
+          誰にでも同じ1行を出す（出し分けない）。検査: scripts/check-legal-pages.ts (14) */}
+      <p className="text-small text-ink-2 mt-1">改定の履歴: 2026年12月18日 第2条2項</p>
 
       <P>この規約は、InvestSim（以下「本サービス」）を使うときの決まりです。本サービスを使う前にお読みください。ログインすると、この規約とプライバシーポリシーに同意したものとします。</P>
 
@@ -69,7 +65,7 @@ export default function TermsPage() {
       <OL>
         <li>本サービスは、買う理由を書いて残し、あとで実際の株価と読み返すための、投資判断の練習場です。</li>
         <li>
-          本サービスの売買は、すべて仮想の資金によるものです。<strong>実際のお金は1円も動きません。</strong> 銀行口座や証券口座とつなぐ仕組みはなく、運営者が利用者のお金を預かることもありません。資産の運用もしません。
+          本サービスは、売買の記録を残すだけで、売買そのものは行いません。<strong>実際のお金は1円も動きません。</strong> 銀行口座や証券口座とつなぐ仕組みはなく、運営者が利用者のお金を預かることもありません。資産の運用もしません。「くらべる」などの試算で使う初期資金は、計算のための仮の金額です。
         </li>
         <li>
           <strong>本サービスは、特定の銘柄の売買を推奨するものでも、投資助言を行うものでもありません。</strong> 売買の時期や銘柄を指示することはしません。本サービスが表示するのは、公表されている情報と、利用者自身の記録を決まった規則で並べたもの、および「くらべる」の AI が作る文章です。

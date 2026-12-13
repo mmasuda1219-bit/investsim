@@ -12,6 +12,7 @@ import {
   type Portfolio,
   type Trade,
 } from '@/lib/portfolio'
+import { formatPrice } from '@/lib/market/universe-core'
 
 /**
  * 「振り返る」の材料を、過去にさかのぼって入れる面（JOURNEY.md 断絶3・案C）。
@@ -21,8 +22,9 @@ import {
  * すでに実口座の取引履歴を持っている。それを入れれば初日から振り返りが始まる。
  *
  * 外さないこと:
- *  - **仮想の残高・持ち株は動かさない。** ここは «実際にやったことの記録» であって
- *    練習場の売買ではない（migration 0007 の record_past_trade）。
+ *  - **「書く」の記録上の持ち株は動かさない。** ここは «実際にやったことの記録» であって
+ *    練習場の売買ではない（migration 0007 の record_past_trade）。株数・単元は自由（100株単位を課さない）。
+ *  - 値段は formatPrice(symbol, …) で、その銘柄の通貨のまま出す（米国は $・東証は ¥。2026-12-10 出荷S1）。
  *  - 価格・日付は本人の自己申告をそのまま受ける。こちらで «正しい実勢価格» に
  *    書き換えない（本人の記録でなくなる）。
  *  - 「降りる条件」を必須にしない。決めていなかった人に書かせると、その場で作った
@@ -66,9 +68,6 @@ const REASON_SKIN = [
 ].join(' ')
 
 const todayISO = () => new Date().toISOString().slice(0, 10)
-
-const usd = (n: number) =>
-  `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 function fmtDay(ts: number): string {
   const d = new Date(ts)
@@ -220,8 +219,8 @@ export default function BackfillPage() {
           結果が出るまで数週間待つ必要がありません。
         </p>
         <p className="text-sm text-muted leading-relaxed max-w-[42rem]">
-          ここで入れた記録は<strong className="text-ink-2">練習場の仮想残高を動かしません</strong>。
-          「書く」で使う $100,000 とは別に、記録としてだけ残ります。
+          ここで入れた記録は<strong className="text-ink-2">「書く」の記録上の持ち株を動かしません</strong>。
+          実際にやった取引の記録としてだけ残ります。
         </p>
       </header>
 
@@ -416,7 +415,7 @@ export default function BackfillPage() {
                 <span className="text-ink">
                   {t.action === 'buy' ? '買' : '売'}
                 </span>
-                <span className="text-ink-2 tabular-nums">{t.shares}株 @ {usd(t.price)}</span>
+                <span className="text-ink-2 tabular-nums">{t.shares}株 @ {formatPrice(t.symbol, t.price)}</span>
                 <span className="text-muted tabular-nums ml-auto">{fmtDay(t.timestamp)}</span>
                 <button
                   type="button"

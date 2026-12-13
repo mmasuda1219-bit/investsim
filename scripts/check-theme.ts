@@ -537,16 +537,17 @@ function tradeChecks() {
     t.includes('<label htmlFor="trade-symbol" className={s.label}>銘柄</label>') && t.includes('id="trade-symbol"') && !t.includes('aria-label="銘柄を検索"') && t.includes('placeholder="銘柄名かティッカーで検索"'))
   check('入力欄: 株数欄は w-32 h-12 ＋ FIELD・保有を超える売りのときだけ FIELD_ERROR（aria-invalid と直下の文 #shares-err を結ぶ）・ラベルは <label htmlFor="shares" …>',
     t.includes('className={\x60w-32 h-12 tabular-nums ${FIELD} ${sharesShort ? FIELD_ERROR : FIELD_OK}\x60}') && t.includes('aria-invalid={sharesShort || undefined}')
-    && t.includes("aria-describedby={sharesShort ? 'shares-err' : undefined}") && t.includes('<p id="shares-err" className="mt-2 text-sm leading-normal text-danger tabular-nums">保有は{held}株です</p>')
+    && t.includes("aria-describedby={sharesShort ? 'shares-err' : undefined}") && t.includes('<p id="shares-err" className="mt-2 text-sm leading-normal text-danger tabular-nums">記録上の持ち株は{held}株です</p>')
     && t.includes('<label htmlFor="shares" className={s.label}>株数</label>'))
   // 保有株数の判定は、保有の一覧（portfolio）が読めたときだけ（2026-12-04。ログインしていない人に「保有は0株です」と出していた不具合）
   // 式は lib/trade/trade-state.ts の tradeState() が持つ（レビュー W1・S1。銘柄を選ぶ前・取得中は赤くしない＝hasQuote も条件）。動きは scripts/check-trade-state.ts
-  check('保有の判定: 画面は tradeState()（lib/trade/trade-state）を使い、保有は一覧が読めていないとき null で渡す・式を自分で持たない・株価の行に「保有 N株」を出さない',
+  // 2026-12-10（出荷S1）: 言い方を「保有」から「記録上の持ち株」に（文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md）
+  check('保有の判定: 画面は tradeState()（lib/trade/trade-state）を使い、保有は一覧が読めていないとき null で渡す・式を自分で持たない・株価の行に「記録上の持ち株 N株」を出さない',
     t.includes("import { tradeState } from '@/lib/trade/trade-state'") && /const \{ validShares, sharesShort, ready, blockReason \} = tradeState\(\{/.test(t)
     && t.includes('held: portfolio === null ? null : held,') && t.includes('hasSymbol: !!symbol,') && t.includes('hasQuote: !!quote,') && t.includes('resultShown: !!result,')
     && t.includes('const canTrade = ready && !submitting') && !t.includes('held >= sharesNum')
     && /const sharesShort = i\.held !== null && i\.hasQuote && i\.action === 'sell' && validShares && !enoughShares && !i\.resultShown/.test(stripTsComments(read('lib/trade/trade-state.ts')))
-    && t.includes("const heldNote = action === 'sell' && portfolio !== null && symbol ? \x60保有 ${held}株\x60 : null") && !t.includes('・保有 {held}株'))
+    && t.includes("const heldNote = action === 'sell' && portfolio !== null && symbol ? \x60記録上の持ち株 ${held}株\x60 : null") && !t.includes('・保有 {held}株') && !t.includes('保有は{held}株です') && !t.includes('\x60保有 ${held}株\x60'))
   check('入力欄: <input> は検索欄と株数欄の2つだけ（S-D3 で欄を足していない）', count(t, '<input') === 2 && count(t, '<textarea') === 0 && count(t, '<select') === 0)
   check('検索の候補: 面 bg-card＋縁の線 border-border・rounded-field・shadow-float、行は bg-transparent hover:bg-surface（StockSearch と同じ形）',
     t.includes('overflow-y-auto rounded-field border border-border bg-card shadow-float') && t.includes('text-left bg-transparent hover:bg-surface'))
@@ -651,12 +652,17 @@ function tradeChecks() {
   {
     const legal = cssBlock(mod, '.legal') ?? ''
     const size = Number(/font-size:\s*(\d+(?:\.\d+)?)px/.exec(legal)?.[1] ?? 0)
-    // 1文目は 2026-12-04 にオーナーが選んだ文（legal-compliance の案B）。直書きで照らす
-    check('法務の1行: 2文とも一字そのまま（「仮想資金による練習で、実際の証券口座・決済とは一切連携しません。」「このページは特定の銘柄の売買を推奨するものではありません。」）で <p className={s.legal}> の中に1回ずつ',
-      /<p className=\{s\.legal\}>\s*<span>仮想資金による練習で、実際の証券口座・決済とは一切連携しません。<\/span>\s*<span>このページは特定の銘柄の売買を推奨するものではありません。<\/span>\s*<\/p>/.test(t)
-      && count(t, '仮想資金による練習で、実際の証券口座・決済とは一切連携しません。') === 1 && count(t, 'このページは特定の銘柄の売買を推奨するものではありません。') === 1)
-    check('法務の1行: 古い1文目「仮想資金による練習です。」が /trade に残っていない（app/trade/page.tsx・trade.module.css・lib/trade/trade-state.ts）',
-      !t.includes('仮想資金による練習です。') && !mod.includes('仮想資金による練習です。') && !stripTsComments(read('lib/trade/trade-state.ts')).includes('仮想資金による練習です。'))
+    // 1文目は 2026-12-10 の出荷S1 の文（残高をなくした。文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md #1）。直書きで照らす。
+    // その前は 2026-12-04 にオーナーが選んだ「仮想資金による練習で、…」（legal-compliance の案B）
+    check('法務の1行: 2文とも一字そのまま（「実際のお金が動かない練習の記録で、実際の証券口座・決済とは一切連携しません。」「このページは特定の銘柄の売買を推奨するものではありません。」）で <p className={s.legal}> の中に1回ずつ',
+      /<p className=\{s\.legal\}>\s*<span>実際のお金が動かない練習の記録で、実際の証券口座・決済とは一切連携しません。<\/span>\s*<span>このページは特定の銘柄の売買を推奨するものではありません。<\/span>\s*<\/p>/.test(t)
+      && count(t, '実際のお金が動かない練習の記録で、実際の証券口座・決済とは一切連携しません。') === 1 && count(t, 'このページは特定の銘柄の売買を推奨するものではありません。') === 1)
+    {
+      const state = stripTsComments(read('lib/trade/trade-state.ts'))
+      const GONE = ['仮想資金', '仮想の残高', '$100,000']
+      const left = GONE.filter(w => t.includes(w) || mod.includes(w) || state.includes(w))
+      check('法務の1行: 残高の言葉（「仮想資金」「仮想の残高」「$100,000」）が /trade に残っていない（app/trade/page.tsx・trade.module.css・lib/trade/trade-state.ts）', left.length === 0, left.join(' / '))
+    }
     // レビュー S2: 2文目は /review/backfill の法務の注記と同じ文（片方だけ書き換わらないよう、/trade の <span> の中身が backfill の本文に含まれるかで比べる）。
     // 1文目は /trade だけの文なので、上の検査の直書きが照合先。ただし後半「実際の証券口座・決済とは一切連携しません。」は backfill の注記と同じ言い回しなので、そこだけ照らす
     const spans = [.../<p className=\{s\.legal\}>([\s\S]*?)<\/p>/.exec(t)?.[1].matchAll(/<span>([^<]*)<\/span>/g) ?? []].map(m => m[1])
@@ -667,11 +673,28 @@ function tradeChecks() {
       spans.length === 2 && spans[0].endsWith('実際の証券口座・決済とは一切連携しません。') && backfillText.includes('実際の証券口座・決済とは一切連携しません。'), spans[0] ?? '')
     check(`法務の1行: 12px 以上（${size}px）・--ink-2・薄めない（opacity・aria-hidden・<details が無い）`, size >= 12 && legal.includes('color: var(--ink-2);') && !/opacity/.test(legal) && !/<details|aria-hidden/.test(t))
   }
-  check('消した文が残っていない（「なぜそう判断したかを必ず書いてください」「米国の主要取引所（NYSE」・段ラベル・残高の行）',
-    !t.includes('なぜそう判断したかを必ず書いてください') && !t.includes('米国の主要取引所（NYSE') && !t.includes('<p className="text-caption text-muted">書く</p>') && !t.includes('仮想の残高'))
+  check('消した文が残っていない（「なぜそう判断したかを必ず書いてください」「米国の主要取引所（NYSE」・段ラベル・残高の行・「仮想資金」）',
+    !t.includes('なぜそう判断したかを必ず書いてください') && !t.includes('米国の主要取引所（NYSE') && !t.includes('<p className="text-caption text-muted">書く</p>') && !t.includes('仮想の残高') && !t.includes('仮想資金'))
   check('株価の行: aria-live="polite" の中・銘柄を選ぶまで出さない（{symbol && (）・前日比は色でなく符号（+／−／±・取れないときは「—」）・数字は株価1つ（チャートを置かない）',
     /<div aria-live="polite">\s*\{symbol && \(\s*<div className=\{s\.quote\}>/.test(t) && t.includes('quote.changePercent == null') && t.includes("{quote.changePercent === 0 ? '±' : quote.changePercent > 0 ? '+' : '−'}")
     && count(t, 'className={s.price}') === 1 && !/<svg|Chart|Sparkline/.test(t))
+
+  // ── 2026-12-10 の出荷S1（残高をなくす・docs/design/no-cash-jp-2026-12-10/PLAN.md）で足した検査 ──
+  check('金額: 株価と「株価×株数」は formatPrice(quote.symbol, …)（lib/market/universe-core）で出す。$ を画面で直書きしない（usd( が無い・「概算」が無い）',
+    t.includes('<span className={s.price}>{formatPrice(quote.symbol, quote.price)}</span>') && t.includes('\x60株価×株数 ${formatPrice(quote.symbol, sharesNum * quote.price)}\x60')
+    && !/\busd\(/.test(t) && !t.includes('概算') && !/\x60\$\$\{/.test(t) && !t.includes("toLocaleString('en-US'"))
+  check('売買単位: 株数欄の min・step は lotOf(symbol)（東証 100・米国 1）。銘柄を選び直したとき、株数欄が触られていなければ既定値に入れ直す',
+    t.includes('const lot = lotOf(symbol)') && /min=\{lot\}\s*step=\{lot\}\s*value=\{shares\}/.test(t) && t.includes('if (!sharesTouched) setShares(defaultShares(next))')
+    && t.includes('setShares(e.target.value); setSharesTouched(true);') && t.includes("useState(defaultShares(handedOver || ''))"))
+  check('検索の候補: 「東証」の札は marketOfSymbol(m.symbol) で決める（API が返す market の値を信じない＝m.market を読まない）',
+    t.includes("{marketOfSymbol(m.symbol) === 'JP' && <span className=\"ml-auto shrink-0 text-xs text-muted\">東証</span>}") && !/\bm\.market\b/.test(t))
+  {
+    const source = cssBlock(mod, '.source') ?? ''
+    const size = Number(/font-size:\s*(\d+(?:\.\d+)?)px/.exec(source)?.[1] ?? 0)
+    check(`株価の出どころと時点（R8）: 株価の行のすぐ下に <p className={s.source}>{quoteSourceNote(quote)}</p> が1つ・12px 以上（${size}px）・--ink-2・薄めない`,
+      t.includes('<p className={s.source}>{quoteSourceNote(quote)}</p>') && count(t, 's.source') === 1 && size >= 12 && source.includes('color: var(--ink-2);') && !/opacity/.test(source)
+      && t.indexOf('className={s.price}') < t.indexOf('className={s.source}') && t.indexOf('className={s.source}') < t.indexOf('aria-label="あなたの判断"'))
+  }
 }
 
 
@@ -885,8 +908,9 @@ function reviewChecks() {
   const bare = files.map(f => [short(f), countClass(of(f), 'bg-card') - faces(of(f))] as const).filter(([, n]) => n !== 0)
   check('面: bg-card は必ず「bg-card＋border border-border＋rounded-card」の組。例外は /review のレールの丸印（線を隠す下地）と LuckQuadrant のマス（縁は edge で足す）の2つだけ',
     same(bare, [['review/page.tsx', 1], ['LuckQuadrant.tsx', 1]]) && t.includes('rounded-full border-2 border-brand bg-card" />'), JSON.stringify(bare))
-  check('面: /review は 7 つ（骨組み・未ログイン・空の状態・記録の一覧・仮想資金の行・保有の表・やり直す）とも輪郭つき。[recordId] は 6 つ・backfill は FACE と未ログインの 2 つ・HabitSummary は dl と ul の 2 つ',
-    faces(t) === 7 && faces(rec) === 6 && faces(bf) === 2 && faces(hab) === 2, `${faces(t)} / ${faces(rec)} / ${faces(bf)} / ${faces(hab)}`)
+  // 2026-12-10（出荷S1）: 残高の4つの数字の行（<dl>）を消したので、/review の面は 7 → 6
+  check('面: /review は 6 つ（骨組み・未ログイン・空の状態・記録の一覧・記録上の持ち株の表・やり直す）とも輪郭つき。[recordId] は 6 つ・backfill は FACE と未ログインの 2 つ・HabitSummary は dl と ul の 2 つ',
+    faces(t) === 6 && faces(rec) === 6 && faces(bf) === 2 && faces(hab) === 2, `${faces(t)} / ${faces(rec)} / ${faces(bf)} / ${faces(hab)}`)
   // レビュー S2（2026-11-17）: [recordId] だけ余白を変えていないのは意図。凍結が解けて部品側を直すときは、この検査と一緒に px-5 sm:px-6 へ動かす
   check('面: [recordId] の未ログイン以外の5面（読み込み中・書いたことのカード・売るときに書いたこと・言ったこと vs やったこと・起きたことの頻度）は px-4 のまま＝同じ画面に並ぶ凍結中の PremiseChain・PrimarySources（px-4）と文字の左端をそろえるため。p-5 / px-5 にしない',
     count(rec, 'bg-card rounded-card border border-border') === 5 && (rec.match(/className="bg-card rounded-card border border-border (?:[^"]* )?px-4[ "]/g) ?? []).length === 5
@@ -894,11 +918,12 @@ function reviewChecks() {
     && stripTsComments(read('components/review/PremiseChain.tsx')).includes('<ol className="bg-card rounded-card border border-border px-4 py-4">')
     && stripTsComments(read('components/review/PrimarySources.tsx')).includes('<div className="bg-card rounded-card border border-border px-4 py-3 space-y-3">'),
     `px-4 ${countClass(rec, 'px-4')}・px-5 ${countClass(rec, 'px-5')}・p-5 ${countClass(rec, 'p-5')}`)
-  check('面: /review の面の余白は p-5 sm:p-6（未ログイン・空の状態・記録の一覧・やり直す）・行の帯は左右だけ 20px／24px（px-5 … sm:px-6・mx-5 sm:mx-6）。旧い px-4 py-5 / px-4 py-4 / mx-4 が無い',
-    count(t, 'bg-card border border-border rounded-card p-5 sm:p-6') === 4 && t.includes('<dl className="bg-card border border-border rounded-card px-5 py-3 sm:px-6 min-h-14 ')
+  // 2026-12-10（出荷S1）: 残高の行（<dl className="… px-5 py-3 sm:px-6 min-h-14 …">）は消したので、無いことを見る
+  check('面: /review の面の余白は p-5 sm:p-6（未ログイン・空の状態・記録の一覧・やり直す）・行の帯は左右だけ 20px／24px（mx-5 sm:mx-6）。旧い px-4 py-5 / px-4 py-4 / mx-4 が無い・残高の行（<dl>）は無い',
+    count(t, 'bg-card border border-border rounded-card p-5 sm:p-6') === 4 && !t.includes('<dl className="bg-card')
     && t.includes('<li key={i} className="mx-5 sm:mx-6 border-t border-border first:border-t-0 min-h-14 ') && countClass(t, 'mx-4') === 0 && countClass(t, 'p-4') === 0 && !/px-4 py-[45]/.test(t))
   check('表（/review の保有）: 文字の左端・右端を面にそろえる＝1列目だけ pl-5 … sm:pl-6・最後の列だけ pr-5 … sm:pr-6（見出し行と本体の両方）。見出し行の bg-surface は現状のまま',
-    t.includes('<th className="text-left pl-5 pr-4 py-2 sm:pl-6 font-normal whitespace-nowrap">持っている銘柄</th>') && t.includes('<th className="text-right pl-4 pr-5 py-2 sm:pr-6 font-normal whitespace-nowrap">増減</th>')
+    t.includes('<th className="text-left pl-5 pr-4 py-2 sm:pl-6 font-normal whitespace-nowrap">銘柄</th>') && t.includes('<th className="text-right pl-4 pr-5 py-2 sm:pr-6 font-normal whitespace-nowrap">増減</th>')
     && t.includes('<td className="pl-5 pr-4 py-3 sm:pl-6 min-w-[10rem]">') && t.includes('<td className="pl-4 pr-5 py-3 sm:pr-6 text-right tabular-nums">') && t.includes('<tr className="bg-surface text-muted">'))
   check('HabitSummary: dl と ul は bg-card border border-border rounded-card px-5 sm:px-6（線なしの面が無い）',
     hab.includes('<dl className="bg-card border border-border rounded-card px-5 sm:px-6">') && hab.includes('<ul className="bg-card border border-border rounded-card px-5 sm:px-6">'))

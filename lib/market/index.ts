@@ -32,6 +32,11 @@ function twelveDataEnabled(): boolean {
   return Boolean(process.env.TWELVE_DATA_API_KEY)
 }
 
+// 株価に添える取得元の名前（StockQuote.source）。**実際に答えた経路の名前**を入れる（R8・2026-12-10）。
+// 開発用の仮の値（mock）には入れない＝画面は取得元の名前を出さない（仮の値に実在の取得元の名前を付けない）。
+const SOURCE_YAHOO = 'Yahoo Finance'
+const SOURCE_TWELVE_DATA = 'Twelve Data'
+
 export async function getQuote(
   symbol: string,
   opts: { allowMock?: boolean } = {},
@@ -42,18 +47,18 @@ export async function getQuote(
     // 1. yahoo-finance2 (primary — cookie/crumb session avoids the 429 wall)
     try {
       const { yf2GetQuote } = await import('./providers/yahoo2')
-      return await yf2GetQuote(symbol)
+      return { ...(await yf2GetQuote(symbol)), source: SOURCE_YAHOO }
     } catch (e) { errors.push(`yahoo2: ${toError(e).message}`) }
     // 2. Yahoo Direct (legacy raw fetch — usually fails fast on 429)
     try {
       const { yfDirectGetQuote } = await import('./providers/yahoodirect')
-      return await yfDirectGetQuote(symbol)
+      return { ...(await yfDirectGetQuote(symbol)), source: SOURCE_YAHOO }
     } catch (e) { errors.push(`yahoodirect: ${toError(e).message}`) }
     // 3. Twelve Data (US stocks only, when a key is configured)
     if (twelveDataEnabled()) {
       try {
         const { twelveDataGetQuote } = await import('./providers/twelvedata')
-        return await twelveDataGetQuote(symbol)
+        return { ...(await twelveDataGetQuote(symbol)), source: SOURCE_TWELVE_DATA }
       } catch (e) { errors.push(`twelvedata: ${toError(e).message}`) }
     }
     // Real-data-required callers (e.g. /report — COMPANY.md 原則9) never get mock.

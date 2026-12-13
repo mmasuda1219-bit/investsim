@@ -421,8 +421,9 @@ function clientChecks() {
   } else {
     console.log('  情報: marketing/RULES.md が無いので文言一致は省略')
   }
-  check('Disclaimer: 共通の免責は仮想資金・実際の売買はしない・推奨や助言ではない・個別の相談に答えない、の4点',
-    DISCLAIMER_TEXT.includes('仮想資金') && DISCLAIMER_TEXT.includes('実際の売買・決済は行いません') && DISCLAIMER_TEXT.includes('投資助言・勧誘を目的とするものではなく') && DISCLAIMER_TEXT.includes('個別の投資相談にはお答えできません'))
+  // 2026-12-10（出荷S1）: 残高をなくしたので、1点目は「仮想資金」から「実際のお金は動かず」に（文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md #4）
+  check('Disclaimer: 共通の免責は実際のお金は動かない・実際の売買はしない・推奨や助言ではない・個別の相談に答えない、の4点（「仮想資金」は使わない）',
+    DISCLAIMER_TEXT.includes('実際のお金は動かず') && !DISCLAIMER_TEXT.includes('仮想資金') && DISCLAIMER_TEXT.includes('実際の売買・決済は行いません') && DISCLAIMER_TEXT.includes('投資助言・勧誘を目的とするものではなく') && DISCLAIMER_TEXT.includes('個別の投資相談にはお答えできません'))
   check('Disclaimer: ご本人とは無関係の1文', INVESTOR_DISCLAIMER_TEXT.includes('ご本人とは無関係です（公開されている考え方を当てはめたもの）') && INVESTOR_DISCLAIMER_TEXT.includes('ご本人の言葉や見解ではありません'))
   const disc = code('components/ui/Disclaimer.tsx')
   check('Disclaimer: 法的評価を自称しない（該当しません が無い）', !disc.includes('該当しません'))

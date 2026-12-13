@@ -209,7 +209,7 @@ export default function Home() {
           </div>
           <p className={s.support}>{HERO_SUPPORT}</p>
           {/* 法務の1文（一字も変えない・入場なし・玉の外）。「1円」を行末で割らないので <br /> は作者が決める */}
-          <p className={s.money}>仮想資金の練習です。<br />売買で実際のお金は1円も動きません。</p>
+          <p className={s.money}>記録するだけの練習です。<br />売買で実際のお金は1円も動きません。</p>
           <div className={s.actions}>
             {/* 主ボタンは1画面に1つ。行き先は /trade 固定 */}
             <Link href="/trade" className={s.button}>{PRIMARY_BUTTON}</Link>

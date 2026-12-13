@@ -8,6 +8,7 @@ import type { StockQuote } from '@/types'
 import { fetchPortfolio, submitTrade, type Portfolio } from '@/lib/portfolio'
 import { composeReason, validateParts, fieldsFor, type ReasonParts, type TradeAction } from '@/lib/trade/reason'
 import { tradeState } from '@/lib/trade/trade-state'
+import { formatPrice, lotOf, marketOfSymbol, quoteSourceNote } from '@/lib/market/universe-core'
 import { ReasonFields } from '@/components/ReasonFields'
 import { labelOf } from '@/components/SiteNav'
 import { LOGIN_NOTE } from '@/lib/entry/home-text'
@@ -36,18 +37,26 @@ import s from './trade.module.css'
  * （正は docs/design/trade-2026-12-04/SPEC.md）。
  *  - 最初は銘柄を選んでいない状態で始める（オーナー決定 D1）。入口に並べていた8銘柄のボタンは、
  *    推奨に見えるので消した。売買できる銘柄（data/universe.json）には検索から全部届く。
- *  - 説明文・注記は消し、法務の2文だけをページの一番下に残した。1文目は「仮想資金による練習で、実際の証券口座・決済とは一切連携しません。」
- *    （2026-12-04 オーナーが選んだ文・legal-compliance の案B。元の2文「仮想資金による練習です。実際の証券口座・決済とは
- *    一切連携しません。」を1文にまとめ、連携しない旨を残した）。2文目は元の文から一字も変えていない。
+ *  - 説明文・注記は消し、法務の2文だけをページの一番下に残した。1文目は 2026-12-10 の出荷S1 で
+ *    「実際のお金が動かない練習の記録で、実際の証券口座・決済とは一切連携しません。」に替えた（残高をなくしたため。
+ *    文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md #1）。2文目は元の文から一字も変えていない。
  *  - 理由の欄のヒントは画面から隠し、読み上げには残した（書き方の手本は入力例が担う）。
  *  - 保有株数の判定は、保有の一覧が読めたときだけ行う（ログインしていない人に「保有は0株です」と出さない）。
  *  - 書体は /trade の中だけパソコンの標準書体（オーナー決定 D2）。見た目は trade.module.css。
+ *
+ * 2026-12-10（出荷S1「残高をなくす」・正は docs/design/no-cash-jp-2026-12-10/PLAN.md）:
+ *  - お金の残高は無い。記録するのは銘柄・買うか売るか・株数・その時の株価・理由だけ。
+ *  - 金額は formatPrice(symbol, …) で、その銘柄の通貨のまま出す（米国は $・東証は ¥。換算しない・足さない）。
+ *  - 東証の銘柄（.T）は100株単位。株数欄の min・step・既定値を lotOf(symbol) にし、銘柄を選び直したとき
+ *    株数欄がまだ触られていなければ既定値に入れ直す。判定は lib/trade/trade-state.ts。
+ *  - 通貨・単元・「東証」の札は記号から決める（marketOfSymbol）。API が返す market の値は信じない。
+ *  - 株価のすぐ下に、出どころと時点を出す（R8。quoteSourceNote）。
  */
 
 interface SearchHit { symbol: string; name: string; market: 'US' | 'JP' | 'OTHER' }
 
-const usd = (n: number) =>
-  `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+/** 株数欄の既定値。東証は1単元（100株）、米国は今までどおり 10株 */
+const defaultShares = (symbol: string) => (lotOf(symbol) > 1 ? String(lotOf(symbol)) : '10')
 
 /**
  * useSearchParams はビルド時のプリレンダリングを止めるため Suspense で包む必要がある。
@@ -115,7 +124,9 @@ function TradePageBody() {
   const [searching, setSearching] = useState(false)
 
   const [action, setAction] = useState<TradeAction>('buy')
-  const [shares, setShares] = useState('10')
+  const [shares, setShares] = useState(defaultShares(handedOver || ''))
+  // 株数欄を利用者が触ったか。触っていない間だけ、銘柄を選び直したときに既定値へ入れ直す
+  const [sharesTouched, setSharesTouched] = useState(false)
   // 買いと売りで問いが違うので入力も別に持つ。切り替えで書いたものが消えない。
   const [parts, setParts] = useState(EMPTY)
   const [touched, setTouched] = useState<{ buy: Record<string, boolean>; sell: Record<string, boolean> }>({ buy: {}, sell: {} })
@@ -179,9 +190,14 @@ function TradePageBody() {
   }, [input])
 
   const pick = useCallback((s: string) => {
-    setSymbol(s.trim().toUpperCase())
+    const next = s.trim().toUpperCase()
+    setSymbol(next)
+    if (!sharesTouched) setShares(defaultShares(next))
     setInput(''); setMatches([]); setResult(null)
-  }, [])
+  }, [sharesTouched])
+
+  /** 売買単位（東証は 100・米国は 1）。銘柄を選ぶ前は 1 */
+  const lot = lotOf(symbol)
 
   const sharesNum = Number(shares)
 
@@ -192,7 +208,7 @@ function TradePageBody() {
 
   // 記録ボタンまわりの判定は lib/trade/trade-state.ts の純粋な関数が持つ（組み合わせの表は scripts/check-trade-state.ts）。
   //  - 保有株数の判定は、保有の一覧が読めたときだけ。ログインしていない（portfolio === null）ときは保有が分からないので
-  //    null で渡す（0 で渡すと「保有は0株です」と出てしまう）。最終の判定はサーバー（execute_trade）が行う
+  //    null で渡す（0 で渡すと「記録上の持ち株は0株です」と出てしまう）。最終の判定はサーバー（record_practice_trade）が行う
   //  - sharesShort: 売ろうとした株数が保有を超えている（入力の誤り＝株数欄の輪郭と直下の文を赤にする）
   //  - blockReason: ボタンが押せない理由。先に当てはまるものを1つだけ。成否が出ている間は出さない
   const { validShares, sharesShort, ready, blockReason } = tradeState({
@@ -201,6 +217,7 @@ function TradePageBody() {
     hasQuote: !!quote,
     held: portfolio === null ? null : held,
     shares: sharesNum,
+    lot,
     reasonOk: errors.ok,
     resultShown: !!result,
   })
@@ -222,8 +239,8 @@ function TradePageBody() {
     setTouched(t => ({ ...t, [action]: { ...t[action], [key]: true } }))
   }, [action])
 
-  // 残高・保有株数の判定はサーバー（execute_trade）が行う。ここで先に判定して
-  // 出し分けると、判定が2か所に増えていつか食い違う。
+  // 保有株数・100株単位の最終の判定はサーバー（lib/portfolio/server.ts・record_practice_trade）が行う。
+  // 画面の側の判定は tradeState() の1か所だけ（ここに式を足さない）。
   const submit = useCallback(async () => {
     if (!quote || submitting) return
     setSubmitting(true)
@@ -248,9 +265,9 @@ function TradePageBody() {
     }
   }, [quote, sharesNum, action, parts, submitting])
 
-  // 株数欄の下の補助の1行。売るときの「保有 N株」は、保有の一覧が読めて銘柄を選んでいるときだけ出す
-  const estimate = quote && validShares ? `概算 ${usd(sharesNum * quote.price)}` : null
-  const heldNote = action === 'sell' && portfolio !== null && symbol ? `保有 ${held}株` : null
+  // 株数欄の下の補助の1行。売るときの「記録上の持ち株 N株」は、保有の一覧が読めて銘柄を選んでいるときだけ出す
+  const estimate = quote && validShares ? `株価×株数 ${formatPrice(quote.symbol, sharesNum * quote.price)}` : null
+  const heldNote = action === 'sell' && portfolio !== null && symbol ? `記録上の持ち株 ${held}株` : null
   const sharesAux = [heldNote, estimate].filter(Boolean).join('・')
 
   return (
@@ -307,7 +324,7 @@ function TradePageBody() {
                     >
                       <span className="text-base font-semibold text-ink shrink-0">{m.symbol}</span>
                       <span className="text-sm text-ink-2 truncate">{m.name}</span>
-                      {m.market === 'JP' && <span className="ml-auto shrink-0 text-xs text-muted">東証</span>}
+                      {marketOfSymbol(m.symbol) === 'JP' && <span className="ml-auto shrink-0 text-xs text-muted">東証</span>}
                     </button>
                   </li>
                 ))}
@@ -353,13 +370,14 @@ function TradePageBody() {
                 )}
 
                 {!loading && quote && (
+                  <>
                   <div className={s.quoteRow}>
                     <div className={s.quoteId}>
                       <span className={s.ticker}>{quote.symbol}</span>
                       <span className={s.company}>{quote.name}</span>
                     </div>
                     <div className={s.quoteNums}>
-                      <span className={s.price}>{usd(quote.price)}</span>
+                      <span className={s.price}>{formatPrice(quote.symbol, quote.price)}</span>
                       {/* 損益から色を外す（DECISIONS.md 2026-09-24「損益から色を外す」）。
                           正＝+／負＝−／ゼロ＝± を必ず付け、色は --ink に統一（ゼロだけ --muted）。
                           前日比が取れない（null）ときは 0 や ± で埋めず「—」 */}
@@ -373,6 +391,10 @@ function TradePageBody() {
                       <span className={s.session}>{quote.isMarketOpen ? '取引時間中' : '時間外'}</span>
                     </div>
                   </div>
+                  {/* 株価の出どころと時点（R8）。取得元が答えた時刻を日本時間で。東証は遅れの断りを足す。
+                      12px・--ink-2（s.source）。取得元が分からなければ名前を出さず、時刻が読めなければそう書く */}
+                  <p className={s.source}>{quoteSourceNote(quote)}</p>
+                  </>
                 )}
               </div>
             )}
@@ -409,16 +431,17 @@ function TradePageBody() {
               <input
                 id="shares"
                 type="number"
-                min={1}
+                min={lot}
+                step={lot}
                 value={shares}
-                onChange={e => { setShares(e.target.value); setResult(null) }}
+                onChange={e => { setShares(e.target.value); setSharesTouched(true); setResult(null) }}
                 aria-invalid={sharesShort || undefined}
                 aria-describedby={sharesShort ? 'shares-err' : undefined}
                 className={`w-32 h-12 tabular-nums ${FIELD} ${sharesShort ? FIELD_ERROR : FIELD_OK}`}
               />
-              {/* 保有を超える売りは入力の誤り。補助の行を誤りの文に替える（2行を重ねない） */}
+              {/* 記録上の持ち株を超える売りは入力の誤り。補助の行を誤りの文に替える（2行を重ねない） */}
               {sharesShort ? (
-                <p id="shares-err" className="mt-2 text-sm leading-normal text-danger tabular-nums">保有は{held}株です</p>
+                <p id="shares-err" className="mt-2 text-sm leading-normal text-danger tabular-nums">記録上の持ち株は{held}株です</p>
               ) : sharesAux && (
                 <p className={s.aux}>{sharesAux}</p>
               )}
@@ -470,10 +493,11 @@ function TradePageBody() {
         </section>
       </div>
 
-      {/* 法務の1行（弱めない: 12px・--ink-2・地の上）。1文目はオーナーが選んだ文（2026-12-04・案B）、2文目は元の文のまま。
-          どちらも一字も変えない（scripts/check-theme.ts が照らす）。1文ずつ折り返す */}
+      {/* 法務の1行（弱めない: 12px・--ink-2・地の上）。1文目は 2026-12-10 の出荷S1 の文（LEGAL.md #1）、2文目は元の文のまま。
+          どちらも一字も変えない（scripts/check-theme.ts が照らす）。同じ2文を components/TradeModal.tsx の窓の下にも置いている。
+          1文ずつ折り返す */}
       <p className={s.legal}>
-        <span>仮想資金による練習で、実際の証券口座・決済とは一切連携しません。</span>
+        <span>実際のお金が動かない練習の記録で、実際の証券口座・決済とは一切連携しません。</span>
         <span>このページは特定の銘柄の売買を推奨するものではありません。</span>
       </p>
     </div>

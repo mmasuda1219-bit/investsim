@@ -14,7 +14,7 @@ export function TradeButton({ symbol, name, price }: TradeButtonProps) {
 
   return (
     <>
-      {/* 買う/売るは同じ重さの副ボタン（DESIGN.md §6-1）。緑/赤で塗らない＝どちらにも
+      {/* 買いを記録/売りを記録は同じ重さの副ボタン（DESIGN.md §6-1）。緑/赤で塗らない＝どちらにも
           誘導しない（DECISIONS 2026-09-10）。方向は記号 ▲/▼ と文字で伝える。 */}
       <div className="flex items-center gap-2">
         {(['buy', 'sell'] as const).map(a => (
@@ -24,7 +24,7 @@ export function TradeButton({ symbol, name, price }: TradeButtonProps) {
             onClick={() => setModalAction(a)}
             className="h-12 px-4 rounded-card bg-card text-ink border border-border-input hover:bg-surface text-base font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
           >
-            {a === 'buy' ? '▲ 買う' : '▼ 売る'}
+            {a === 'buy' ? '▲ 買いを記録' : '▼ 売りを記録'}
           </button>
         ))}
       </div>

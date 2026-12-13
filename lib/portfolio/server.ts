@@ -2,25 +2,34 @@
 //
 // これまで lib/portfolio.ts がブラウザの localStorage で «判定も保存も» 行っていた。
 // 判定をサーバーへ移す（オーナー決定・2026-09-03）。ブラウザ側で計算した結果を受け取る
-// 作りにすると、送信内容を書き換えるだけで残高を好きな数字にできてしまい、
+// 作りにすると、送信内容を書き換えるだけで保有株数を好きな数字にできてしまい、
 // 「自分の判断の質を振り返る」という製品の芯（原則11）が意味を失うため。
 //
-// 売買の実体は supabase/migrations/0006 の execute_trade 関数。現金・持ち株・取引記録を
-// 1トランザクションで更新する。ここはその呼び出しと読み出しに徹し、ルールを二重に持たない
-// （TypeScript側にも残高チェックを書くと、2つの実装が必ずいつか食い違う）。
+// 2026-12-10（出荷S1）: お金の残高をなくした。売買の実体は supabase/migrations/0011 の
+// record_practice_trade 関数（残高を見ない。持ち株と取引記録を1トランザクションで更新する）。
+// 0006 の関数と portfolios.cash の列は DB に残してあるが、ここからは呼ばない・読まない（消すのは S3）。
+// 保有を超える売りの判定は SQL 関数が持つ。ここが持つ判定は「東証の銘柄は100株単位」の1つだけ
+// （市場の判定を TypeScript と SQL の2か所に持たない。lib/market/universe-core.ts の lotOf が唯一の出所）。
 //
 // 保存先の分岐（Supabase / ローカルJSON）は持たない。ポートフォリオは auth.users に
 // 紐づくデータで、認証が無いローカルではそもそも持ち主が決まらないため。
 import 'server-only'
 import { getAdminClient } from '@/lib/supabase/admin'
 import type { Portfolio, Position, Trade } from '@/lib/portfolio'
-
-export const INITIAL_CASH = 100_000
+import { lotOf } from '@/lib/market/universe-core'
+import { lotAllows } from '@/lib/trade/trade-state'
 
 export type TradeErrorCode =
+  /**
+   * **もう返さない**（2026-12-10 に残高をなくした）。型から消さないのは、凍結中の
+   * app/api/portfolio/trade/route.ts がこの値と比べていて、消すと型の誤り（TS2367）になるため。
+   * 凍結が解けたら route の分岐と一緒に消す（S3）。
+   */
   | 'insufficient_cash'
   | 'insufficient_shares'
   | 'bad_input'
+  /** 東証の銘柄（.T）で、株数が100の倍数でない（記録上の持ち株を全部売るときを除く） */
+  | 'bad_lot'
 
 export type ExecuteResult =
   | { ok: true; portfolio: Portfolio; tradeId: string }
@@ -76,12 +85,12 @@ function normalizePositions(raw: unknown): Position[] {
   })
 }
 
-/** その利用者の現金・持ち株・取引記録を返す。まだ1度も売買していなければ初期状態。 */
+/** その利用者の持ち株・取引記録を返す。まだ1度も売買していなければ空。 */
 export async function getPortfolio(userId: string): Promise<Portfolio> {
   const client = getAdminClient()
 
   const [{ data: pf, error: pfErr }, { data: rows, error: trErr }] = await Promise.all([
-    client.from('portfolios').select('cash, positions').eq('user_id', userId).maybeSingle(),
+    client.from('portfolios').select('positions').eq('user_id', userId).maybeSingle(),
     client
       .from('trades')
       .select('id, executed_at, symbol, name, action, shares, price, reason, source')
@@ -94,15 +103,37 @@ export async function getPortfolio(userId: string): Promise<Portfolio> {
   if (trErr) throw new Error(`trades read failed: ${trErr.message}`)
 
   return {
-    cash: pf ? num(pf.cash as number | string) : INITIAL_CASH,
     positions: pf ? normalizePositions(pf.positions) : [],
     trades: (rows ?? []).map((r) => tradeFromRow(r as TradeRow)),
   }
 }
 
 /**
- * 売買を1回実行する。残高・持ち株の判定はSQL関数側が行うので、ここでは判定しない。
- * 成立した場合は更新後のポートフォリオを返す（画面が再取得しなくて済むように）。
+ * 100株単位の判定（東証の銘柄だけ。米国株は lot が 1 なので常に通る）。
+ * 例外: 売りで «記録上の持ち株を全部売る» ときは、100の倍数でなくても通す。
+ * 100株単位にする前に銘柄詳細の窓から入った端数の持ち株（例: 150株）を、売れないままにしないため
+ * （MC 決定 2026-12-11）。規則そのものは lib/trade/trade-state.ts の lotAllows の1か所（画面と同じ関数）。
+ * ここがするのは、例外を見るのに要るときだけ記録上の持ち株を読むこと。
+ */
+async function lotOk(
+  userId: string,
+  input: { symbol: string; action: 'buy' | 'sell'; shares: number },
+): Promise<boolean> {
+  const lot = lotOf(input.symbol)
+  // 持ち株を知らなくても決まる場合（米国株・100の倍数・買い）は、読みに行かない
+  if (lotAllows(lot, input.action, input.shares, null)) return true
+  if (input.action !== 'sell') return false
+  const { data, error } = await getAdminClient()
+    .from('portfolios').select('positions').eq('user_id', userId).maybeSingle()
+  if (error) throw new Error(`portfolios read failed: ${error.message}`)
+  const held = normalizePositions(data?.positions).find(p => p.symbol === input.symbol)?.shares
+  // ここで読んだ持ち株がこの直後に変わっても、保有を超える売りは SQL 関数（行ロックの中）が止める。
+  return lotAllows(lot, input.action, input.shares, held ?? null)
+}
+
+/**
+ * 売買を1回記録する。持ち株が足りるかの判定はSQL関数側が行うので、ここでは判定しない。
+ * ここで見るのは100株単位だけ。成立した場合は更新後のポートフォリオを返す（画面が再取得しなくて済むように）。
  */
 export async function executeTrade(
   userId: string,
@@ -115,8 +146,10 @@ export async function executeTrade(
     reason?: string
   },
 ): Promise<ExecuteResult> {
+  if (!(await lotOk(userId, input))) return { ok: false, code: 'bad_lot' }
+
   const client = getAdminClient()
-  const { data, error } = await client.rpc('execute_trade', {
+  const { data, error } = await client.rpc('record_practice_trade', {
     p_user_id: userId,
     p_symbol:  input.symbol,
     p_name:    input.name,
@@ -125,11 +158,11 @@ export async function executeTrade(
     p_price:   input.price,
     p_reason:  input.reason ?? null,
   })
-  if (error) throw new Error(`execute_trade failed: ${error.message}`)
+  if (error) throw new Error(`record_practice_trade failed: ${error.message}`)
 
   const row = Array.isArray(data) ? data[0] : data
   if (!row || typeof row.ok !== 'boolean') {
-    throw new Error('execute_trade returned an unexpected shape')
+    throw new Error('record_practice_trade returned an unexpected shape')
   }
   if (!row.ok) {
     return { ok: false, code: (row.error_code ?? 'bad_input') as TradeErrorCode }
@@ -141,7 +174,6 @@ export async function executeTrade(
     ok: true,
     tradeId: String(row.trade_id),
     portfolio: {
-      cash: num(row.cash),
       positions: normalizePositions(row.positions),
       trades,
     },
@@ -157,8 +189,9 @@ export type RecordPastResult =
 /**
  * 過去にやった取引を1件記録する（migration 0007 の record_past_trade）。
  *
- * **現金・持ち株は動かさない。** 練習場の売買ではなく «本人が実際にやったことの記録» で、
- * 今の残高で過去の取引の可否を判定するのは筋が通らないため（0007 のコメント参照）。
+ * **記録上の持ち株は動かさない。** 練習場の売買ではなく «本人が実際にやったことの記録» で、
+ * 今の持ち株で過去の取引の可否を判定するのは筋が通らないため（0007 のコメント参照）。
+ * 株数・単元は自由（100株単位を課さない。DECISIONS 2026-12-10 不変条件4）。
  */
 export async function recordPastTrade(
   userId: string,
@@ -206,10 +239,13 @@ export async function removePastTrade(userId: string, tradeId: string): Promise<
   return data === true
 }
 
-/** 初期状態に戻す（現金・持ち株・練習場の取引記録）。過去の取引の記録は 0007 以降は消えない。 */
+/**
+ * 初期状態に戻す（持ち株・練習場の取引記録）。過去の取引の記録は 0007 以降は消えない。
+ * 消えない記録があるので、空の形を作って返さず読み直して返す。
+ */
 export async function resetPortfolio(userId: string): Promise<Portfolio> {
   const client = getAdminClient()
   const { error } = await client.rpc('reset_portfolio', { p_user_id: userId })
   if (error) throw new Error(`reset_portfolio failed: ${error.message}`)
-  return { cash: INITIAL_CASH, positions: [], trades: [] }
+  return getPortfolio(userId)
 }

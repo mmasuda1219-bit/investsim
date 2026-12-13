@@ -249,6 +249,15 @@
   font-size: 14px;
   color: var(--muted);
 }
+/* 株価の出どころと時点（R8・2026-12-10）。株価のすぐ下。弱めない: 12px・--ink-2 */
+.source {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  font-weight: 400;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
 @container (min-width: 480px) {
   .quote { min-height: 64px; }
   .quoteRow { grid-template-columns: minmax(0, 1fr) auto; }

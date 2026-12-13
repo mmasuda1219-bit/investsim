@@ -95,7 +95,10 @@ export async function twelveDataGetQuote(symbol: string): Promise<StockQuote> {
     currency:      data.currency ?? 'USD',
     market:        detectMarket(symbol),
     isMarketOpen:  data.is_market_open === true,
-    lastUpdated:   new Date().toISOString(),
+    // 株価の時点は入れない（''）。以前は取得した時刻（new Date()）を入れていて、それが「株価の時点」として
+    // 画面に出ていた（2026-12-13 レビュー W1）。/quote の応答に時点の欄があるかは実物で確かめていないので、
+    // 推測で読まない。画面は '' を「時点が分かりません」と書く（lib/market/universe-core.ts の quoteSourceNote）。
+    lastUpdated:   '',
   }
 }
 

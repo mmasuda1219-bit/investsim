@@ -22,6 +22,7 @@ import {
 import ReplayStages, { planFor, STAGE_NAMES, ProvDot, type HistoryStatus, type RecordedChange } from './ReplayStages'
 import type { ReplayMarker } from './ReplayChart'
 import { useReplayClock, type ReplaySpeed } from './useReplayClock'
+import { DISCLAIMER_TEXT } from '@/components/ui/Disclaimer'
 
 export interface ProcessReplayProps {
   session: AISession
@@ -34,10 +35,9 @@ interface ChartEntry {
   error?: string
 }
 
-// RULES.md §2(a) 短い版。部品の中で文言を作り直さない（§6-11）
-const DISCLAIMER =
-  'InvestSimは仮想資金で投資判断を練習するシミュレーターです。実際の売買・決済は行いません。' +
-  '特定銘柄の推奨や投資助言・勧誘を目的とするものではなく、投資の最終判断はご自身の責任でお願いします。個別の投資相談にはお答えできません。'
+// RULES.md §2(a) 短い版。文言は components/ui/Disclaimer.tsx の1か所から読む（ここに写しを持たない。§6-11。
+// 2026-12-10 出荷S1: 写しが古い文のまま残るのを防ぐため import に替えた）
+const DISCLAIMER = DISCLAIMER_TEXT
 
 const PRIMARY =
   'inline-flex h-12 items-center justify-center rounded-card bg-brand px-5 text-body font-semibold text-on-brand transition-colors hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2'

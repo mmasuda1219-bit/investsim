@@ -5,22 +5,31 @@ import Link from 'next/link'
 import { LoginLink } from '@/components/LoginLink'
 import { fetchPortfolio, submitTrade, type Portfolio } from '@/lib/portfolio'
 import { composeReason, validateParts, fieldsFor, type ReasonParts } from '@/lib/trade/reason'
+import { BLOCK_BAD_LOT, lotAllows } from '@/lib/trade/trade-state'
+import { formatPrice, lotOf } from '@/lib/market/universe-core'
 import { ReasonFields } from './ReasonFields'
 
 /**
- * 銘柄詳細から直接売買するモーダル。
+ * 銘柄詳細から直接売買を記録するモーダル。
  *
  * 「やる」(/trade) と同じく**理由の記入を必須**にする。入口が違っても規律を
  * 変えない。ここだけ理由なしで通せると「振り返る」の材料に穴が空き、
  * 判断の質を見返すという面の前提が崩れる。
  *
- * 2026-09-03: 保存先がブラウザからDBへ移り、残高・保有株数の判定もサーバー
- * （execute_trade）に移った。ここでの事前チェックは «入力ミスをその場で気づかせる»
+ * 2026-09-03: 保存先がブラウザからDBへ移り、保有株数の判定もサーバーに移った。
+ * ここでの事前チェックは «入力ミスをその場で気づかせる»
  * ための表示上のものに留め、成否の権威はサーバーの応答とする。
  *
  * 2026-09-03(2): 理由の入力を /trade と同時に «問いへの分解» へ変更（JOURNEY.md 断絶2）。
  * 問いの定義と検証は lib/trade/reason.ts に1か所化し、UIは ReasonFields を共有する。
  * ここに独自の問いを書かないこと（入口ごとに規律が変わるのを防ぐ）。
+ *
+ * 2026-12-10（出荷S1「残高をなくす」・文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md #9）:
+ *  - お金の残高は無い。「残高」「手数料」の行を消し、言い方を「購入／売却」から「買い／売りを記録」に変えた。
+ *  - 金額は formatPrice(symbol, …) で、その銘柄の通貨のまま出す（米国は $・東証は ¥）。
+ *  - 東証の銘柄（.T）は100株単位（lotOf）。株数欄の min・step・既定値を 100 にし、欄の下に案内を先に出す。
+ *    例外: 記録上の持ち株を全部売るときは100の倍数でなくても通す（lib/trade/trade-state.ts・サーバーと同じ規則）。
+ *  - 窓のいちばん下に、/trade と同じ法務の2文を置く（12px・--ink-2。弱めない・畳まない）。
  */
 
 interface TradeModalProps {
@@ -33,8 +42,10 @@ interface TradeModalProps {
 }
 
 export function TradeModal({ symbol, name, price, defaultAction = 'buy', onClose, onSuccess }: TradeModalProps) {
+  /** 売買単位（東証は 100・米国は 1） */
+  const lot = lotOf(symbol)
   const [action, setAction] = useState<'buy' | 'sell'>(defaultAction)
-  const [shares, setShares] = useState<number>(1)
+  const [shares, setShares] = useState<number>(lot)
   // 買いと売りで問いが違うので入力も別に持つ。切り替えで書いたものが消えない。
   const [parts, setParts] = useState<{ buy: ReasonParts; sell: ReasonParts }>({ buy: {}, sell: {} })
   const [touched, setTouched] = useState<{ buy: Record<string, boolean>; sell: Record<string, boolean> }>({ buy: {}, sell: {} })
@@ -55,8 +66,6 @@ export function TradeModal({ symbol, name, price, defaultAction = 'buy', onClose
   }, [])
 
   const total = shares * price
-  const cash = portfolio?.cash ?? 0
-  const cashAfter = action === 'buy' ? cash - total : cash + total
 
   const heldPosition = portfolio?.positions.find((p) => p.symbol === symbol)
   const heldShares = heldPosition?.shares ?? 0
@@ -74,13 +83,13 @@ export function TradeModal({ symbol, name, price, defaultAction = 'buy', onClose
   }, [action])
 
   const handleClose = useCallback(() => {
-    setShares(1)
+    setShares(lot)
     setParts({ buy: {}, sell: {} })
     setTouched({ buy: {}, sell: {} })
     setError('')
     setSuccess(false)
     onClose()
-  }, [onClose])
+  }, [onClose, lot])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -90,15 +99,19 @@ export function TradeModal({ symbol, name, price, defaultAction = 'buy', onClose
     return () => window.removeEventListener('keydown', onKey)
   }, [handleClose])
 
-  const formatCurrency = (v: number) =>
-    v.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 })
-
   const handleExecute = async () => {
     setError('')
     if (submitting) return
 
     if (!Number.isInteger(shares) || shares < 1) {
       setError('株数は1以上の整数を入力してください')
+      return
+    }
+
+    // 東証の銘柄は100株単位。記録上の持ち株を全部売るときだけは端数でも通す（規則は lotAllows の1か所。最終の判定はサーバー）。
+    // 保有が読めていない（未ログイン等）ときは null で渡す＝全部売るときの例外にしない
+    if (!lotAllows(lot, action, shares, portfolio !== null ? heldShares : null)) {
+      setError(BLOCK_BAD_LOT)
       return
     }
 
@@ -145,9 +158,9 @@ export function TradeModal({ symbol, name, price, defaultAction = 'buy', onClose
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <div>
             <h2 className="text-ink font-bold text-lg">
-              {symbol} を{action === 'buy' ? '購入' : '売却'}
+              {symbol} の{action === 'buy' ? '買い' : '売り'}を記録
             </h2>
-            <p className="text-sm text-ink-2">現在値: {formatCurrency(price)}</p>
+            <p className="text-sm text-ink-2">現在値: {formatPrice(symbol, price)}</p>
           </div>
           <button
             onClick={handleClose}
@@ -195,18 +208,20 @@ export function TradeModal({ symbol, name, price, defaultAction = 'buy', onClose
             <div className="flex items-center gap-2">
               <input
                 type="number"
-                min={1}
-                step={1}
+                min={lot}
+                step={lot}
                 value={shares}
                 onChange={(e) => {
                   const v = Math.floor(Number(e.target.value))
-                  setShares(v > 0 ? v : 1)
+                  setShares(v > 0 ? v : lot)
                   setError('')
                 }}
                 className="flex-1 bg-card border border-border-input rounded-lg px-3 py-2 text-ink text-sm focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
               />
               <span className="text-ink-2 text-sm">株</span>
             </div>
+            {/* 東証の銘柄だけ、100株単位であることを先に案内する（押してから知らせない） */}
+            {lot > 1 && <p className="mt-1 text-sm text-ink-2 leading-relaxed">{BLOCK_BAD_LOT}</p>}
           </div>
 
           {/* 理由（必須）— /trade と同じ規律・同じ問い。入口が違っても変えない */}
@@ -222,45 +237,28 @@ export function TradeModal({ symbol, name, price, defaultAction = 'buy', onClose
               idPrefix={`modal-${action}`}
             />
             <p className="text-sm text-muted leading-relaxed">
-              あとで「読み返す」で、書いたことと、その後の株価を並べられます。
+              あとで「振り返り」で、書いたことと、その後の株価を並べられます。
             </p>
           </div>
 
           {/* Summary */}
           <div className="bg-surface rounded-lg px-4 py-3 space-y-1.5 text-sm">
             <div className="flex justify-between">
-              <span className="text-ink-2">合計</span>
-              <span className="text-ink font-medium">{formatCurrency(total)}</span>
+              <span className="text-ink-2">株価×株数</span>
+              <span className="text-ink font-medium tabular-nums">{formatPrice(symbol, total)}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-ink-2">手数料</span>
-              {/* 損益と同じ扱いで --ink（他の行と揃える。DESIGN.md §6-4「損益は色を使わない」）。 */}
-              <span className="text-ink">無料</span>
-            </div>
+            {/* 記録上の持ち株は «自分の記録» なので、ログインして取得できたときだけ数を出す。
+                未ログインで 0 と表示すると、持ち株が無いと誤解させる。 */}
             {action === 'sell' && (
               <div className="flex justify-between">
-                <span className="text-ink-2">保有株数</span>
-                <span className="text-ink">{heldShares}株</span>
+                <span className="text-ink-2">記録上の持ち株</span>
+                {portfolio ? (
+                  <span className="text-ink tabular-nums">{heldShares}株</span>
+                ) : (
+                  <span className="text-muted">{signedIn === false ? '—（未ログイン）' : '…'}</span>
+                )}
               </div>
             )}
-            {/* 残高は «自分の記録» なので、ログインして取得できたときだけ出す。
-                未ログインで 0 と表示すると、残高ゼロだと誤解させる。 */}
-            <div className="flex justify-between pt-1 border-t border-border">
-              <span className="text-ink-2">残高</span>
-              {portfolio ? (
-                <span className="text-ink">
-                  {formatCurrency(portfolio.cash)}
-                  <span className="text-muted mx-1">→</span>
-                  {/* 残高不足はこのまま送信するとサーバーに拒否される入力の誤り＝danger。
-                      通常時は損益と同じ扱いで ink。 */}
-                  <span className={cashAfter >= 0 ? 'text-ink' : 'text-danger'}>
-                    {formatCurrency(cashAfter)}
-                  </span>
-                </span>
-              ) : (
-                <span className="text-muted">{signedIn === false ? '—（未ログイン）' : '…'}</span>
-              )}
-            </div>
           </div>
 
           {/* Error — 入力の誤り・サーバーからの拒否理由 */}
@@ -271,7 +269,7 @@ export function TradeModal({ symbol, name, price, defaultAction = 'buy', onClose
           {/* Success — 「記録した」の完了そのもの（--success の定義に一致） */}
           {success && (
             <p className="text-success text-sm text-center font-medium">
-              ✓ 取引完了しました
+              記録しました。書いた理由も一緒に残っています。
             </p>
           )}
 
@@ -286,6 +284,13 @@ export function TradeModal({ symbol, name, price, defaultAction = 'buy', onClose
               {action === 'buy' ? '買いを記録する' : '売りを記録する'}
             </button>
           )}
+
+          {/* 法務の2文（/trade のいちばん下と同じ文。一字も変えない・12px（text-caption）・--ink-2・畳まない）。
+              scripts/check-no-cash.ts が app/trade/page.tsx の2文と照らす */}
+          <p className="text-caption text-ink-2">
+            <span className="inline-block">実際のお金が動かない練習の記録で、実際の証券口座・決済とは一切連携しません。</span>
+            <span className="inline-block">このページは特定の銘柄の売買を推奨するものではありません。</span>
+          </p>
         </div>
       </div>
     </div>

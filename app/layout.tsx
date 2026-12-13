@@ -22,7 +22,7 @@ const SITE_TITLE = 'InvestSim — 投資判断の練習場'
 // 2026-09-25 S1c: 名人（著名投資家）を画面から隠している間は、検索結果と OGP に出るこの1文にも出さない。
 // 「無料」「リスクゼロ」「上手くなる」は書かない（legal-compliance 2026-09-25・DESIGN.md §7）。
 const SITE_DESC =
-  '買う理由を書いて残し、あとで実際の株価と読み返す練習場。仮想資金で、実際のお金は1円も動きません。'
+  '買う理由を書いて残し、あとで実際の株価と読み返す練習場。売買は記録するだけで、実際のお金は1円も動きません。'
 
 export const metadata: Metadata = {
   // OG画像などの相対URLを絶対URLへ解決するために必須。
@@ -97,11 +97,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <Link href="/watch" className="text-brand hover:underline">AIの判断を読む（ログイン不要）</Link>
               </p>
             )}
-            {/* 利用規約の改定の告知（出荷N・2026-12-11。文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md）。
-                誰にでも同じ1行を出す（出し分けない）。2026-12-18 の出荷S1 で外す。検査: scripts/check-legal-pages.ts (14) */}
-            <p className="text-small text-muted">
-              2026年12月18日に利用規約の第2条を改めます。 <Link href="/terms" className="text-brand hover:underline">お知らせを読む</Link>
-            </p>
             <p className="text-small text-muted">
               現在は無料で公開しています。将来、有料の機能を作る可能性があります。
             </p>

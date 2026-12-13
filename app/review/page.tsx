@@ -19,11 +19,10 @@ import { SHOW_AI_WATCH } from '@/lib/features'
 import type { PriceSource } from '@/lib/review/report/types'
 import type { HistoricalBar } from '@/types'
 import type { Period } from '@/lib/market'
+import { formatPrice, marketOfSymbol, JP_DELAY_NOTE } from '@/lib/market/universe-core'
 import {
   fetchPortfolio,
   requestReset,
-  getPortfolioValue,
-  INITIAL_CASH,
   type Portfolio,
 } from '@/lib/portfolio'
 
@@ -39,7 +38,10 @@ import {
  *  - 節1「あなたが書いたことと、そのあとの株価」: 判断記録カード（C ノート型）。並びは
  *      ①日付レール ②買う前に、あなたが書いたこと（主役・--ink） ③売るときに書いたこと ④そのあと、株価はこう動きました（図＋ずれの1文）
  *      ⑤数字はいちばん下。**図は最新3件まで**（Yahoo の 429 を避ける。4件目以降は図なし）
- *  - 節2「いまの仮想資金（実際のお金は1円も動きません）」: 資産と保有銘柄（最下部。金額をファーストビューに置かない）
+ *  - 節2「記録上の持ち株」: 「書く」の買いと売りから数えた株数の表（最下部。金額をファーストビューに置かない）。
+ *    2026-12-10 の出荷S1 でお金の残高をなくし、4つの数字（総資産・開始時からの増減・現金・開始時）を消した。
+ *    表は1行ずつその銘柄の通貨で出し（米国は $・東証は ¥。formatPrice）、**合計は出さない**（ドルと円を足さない。
+ *    DECISIONS 2026-12-10 不変条件1）。文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md #8
  *  - 節3「記録をやり直す」: 「記録をすべて消す」だけ（取り消しボタンは画面で唯一の --danger）。/review/backfill への導線は
  *    上の主ボタンに移した（2026-10-05）
  *
@@ -60,16 +62,13 @@ import {
 
 const DAY_MS = 86_400_000
 
-function formatUSD(value: number): string {
-  return value.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
-
 // 損益の書き方（DESIGN.md §6-4・§5-2）: 符号は必ず付け、マイナスは U+2212、ゼロは ±。割合は小数1桁。
 function signOf(v: number): string {
   return v > 0 ? '+' : v < 0 ? '−' : '±'
 }
-function formatSignedUSD(v: number): string {
-  return `${signOf(v)}${formatUSD(Math.abs(v))}`
+// 金額はその銘柄の通貨のまま（lib/market/universe-core.ts の formatPrice。換算しない）
+function formatSignedPrice(symbol: string, v: number): string {
+  return `${signOf(v)}${formatPrice(symbol, Math.abs(v))}`
 }
 function formatSignedPct(v: number): string {
   return `${signOf(v)}${Math.abs(v).toFixed(1)}%`
@@ -281,7 +280,7 @@ function JudgementNote({
 }) {
   const closed = j.exitAt !== null && j.exitPrice !== null && j.pnlPct !== null
   const entry = new Date(j.entryAt)
-  const pnlUSD = closed ? (j.exitPrice! - j.entryPrice) * j.shares : 0
+  const pnlAmount = closed ? (j.exitPrice! - j.entryPrice) * j.shares : 0
   // 「決めていなかった」と書いた記録は、条件が空のときと同じに扱う（S2b レビュー W2・lib/review/exit-rule.ts の isNoRule）。
   // 過去の売買を入れる画面の記入例が「例: 決めていなかった / -10%で切るつもりだった」なので、実際にこう書く人がいる。
   const rawExitRule = sectionOf(j.entryReason, '降りる条件')
@@ -348,14 +347,14 @@ function JudgementNote({
           {/* ⑤ 数字はいちばん下（small・符号付き・色なし） */}
           {closed ? (
             <p className="text-small tabular-nums text-ink-2">
-              買 {formatUSD(j.entryPrice)}<span className="text-muted">（{formatDate(j.entryAt)}）</span>
-              {' → '}売 {formatUSD(j.exitPrice!)}<span className="text-muted">（{formatDate(j.exitAt!)}）</span>
-              <span className={`ml-2 ${pnlClass(j.pnlPct!)}`}>{formatSignedUSD(pnlUSD)}（{formatSignedPct(j.pnlPct!)}）</span>
+              買 {formatPrice(j.symbol, j.entryPrice)}<span className="text-muted">（{formatDate(j.entryAt)}）</span>
+              {' → '}売 {formatPrice(j.symbol, j.exitPrice!)}<span className="text-muted">（{formatDate(j.exitAt!)}）</span>
+              <span className={`ml-2 ${pnlClass(j.pnlPct!)}`}>{formatSignedPrice(j.symbol, pnlAmount)}（{formatSignedPct(j.pnlPct!)}）</span>
               <span className="text-muted">・{j.heldDays}日保有</span>
             </p>
           ) : (
             <p className="text-small tabular-nums text-ink-2">
-              買 {formatUSD(j.entryPrice)}<span className="text-muted">（{formatDate(j.entryAt)}）</span>
+              買 {formatPrice(j.symbol, j.entryPrice)}<span className="text-muted">（{formatDate(j.entryAt)}）</span>
               <span className="text-muted">・まだ売っていません（読み返すのはこれからです）</span>
             </p>
           )}
@@ -433,7 +432,8 @@ function Opening({ entryCount, first, pattern, now }: { entryCount: number; firs
 export default function ReviewPage() {
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null)
   const [prices, setPrices] = useState<Record<string, number>>({})
-  // 各株価の時点（ms）。API の lastUpdated を使い、読めなければ取得した時刻。
+  // 各株価の時点（ms）。API の lastUpdated（取得元が返した時点）だけを使う。読めない銘柄は入れない
+  // （取得した時刻で埋めない＝時刻を作らない。原則9・2026-12-13 レビュー W1）。
   const [quotedAt, setQuotedAt] = useState<Record<string, number>>({})
   const [loadingPrices, setLoadingPrices] = useState(false)
   // 図の日足（銘柄ごと）。取れなかった銘柄は bars: null（仮の値で埋めない・原則9）
@@ -450,7 +450,7 @@ export default function ReviewPage() {
   const applyPortfolio = (p: Portfolio) => {
     setPortfolio(p)
 
-    // 保有銘柄の今の株価（仮想資金の合計に使う）
+    // 記録上の持ち株の今の株価（表の1行ずつに使う。合計はしない）
     const symbols = Array.from(new Set(p.positions.map(pos => pos.symbol)))
     if (symbols.length > 0) {
       setLoadingPrices(true)
@@ -460,15 +460,15 @@ export default function ReviewPage() {
             .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
             .then((q: { price: number; lastUpdated?: string }) => {
               const at = q.lastUpdated ? Date.parse(q.lastUpdated) : NaN
-              return [symbol, q.price, Number.isNaN(at) ? Date.now() : at] as [string, number, number]
+              return [symbol, q.price, Number.isNaN(at) ? null : at] as [string, number, number | null]
             })
             // 取れなかった銘柄は値を作らず、欠けたまま返す（原則9）。表示側が「取得できませんでした」と出す。
             .catch(() => null)
         )
       ).then(entries => {
-        const got = entries.filter((e): e is [string, number, number] => e !== null)
+        const got = entries.filter((e): e is [string, number, number | null] => e !== null)
         setPrices(Object.fromEntries(got.map(([s, pr]) => [s, pr])))
-        setQuotedAt(Object.fromEntries(got.map(([s, , at]) => [s, at])))
+        setQuotedAt(Object.fromEntries(got.flatMap(([s, , at]) => (at === null ? [] : [[s, at] as [string, number]]))))
         setLoadingPrices(false)
       })
     } else {
@@ -606,14 +606,12 @@ export default function ReviewPage() {
     )
   }
 
-  // 株価が1つでも取れていない間は合計を出さない（avgCost で埋めた合計を実勢のように見せない）。
+  // 株価が取れなかった銘柄は、その行の今の株価・時価・増減を「—」にする（avgCost で埋めない）。合計は出さない。
   const priceMissing = portfolio.positions.some(pos => prices[pos.symbol] === undefined)
-  const totalsReady = !loadingPrices && !priceMissing
-  const totalValue = getPortfolioValue(portfolio.positions, prices)
-  const totalAssets = totalValue + portfolio.cash
-  const totalPnL = totalAssets - INITIAL_CASH
-  const totalPnLPct = (totalPnL / INITIAL_CASH) * 100
   const quotedAtLatest = portfolio.positions.reduce((m, pos) => Math.max(m, quotedAt[pos.symbol] ?? 0), 0)
+  // 表の右上の1行: 株価の時点（読めた銘柄があるときだけ）と、東証の銘柄の株価が出ているときの遅れの断り
+  const hasJpPrice = portfolio.positions.some(pos => marketOfSymbol(pos.symbol) === 'JP' && prices[pos.symbol] !== undefined)
+  const quoteNote = [quotedAtLatest > 0 ? `${formatClock(quotedAtLatest)} 時点` : null, hasJpPrice ? JP_DELAY_NOTE : null].filter(Boolean).join('・')
 
   const { judgements, closedCount, openCount, withEntryReason, entryCount } = buildJudgements(portfolio.trades)
   const shown = judgements.slice(0, 12)
@@ -725,42 +723,26 @@ export default function ReviewPage() {
         )}
       </section>
 
-      {/* 節2: いまの仮想資金（最下部寄り）。1行の数字＋保有銘柄の表。取れていない値は —。数字の近くに時点（§6-2） */}
+      {/* 節2: 記録上の持ち株（最下部寄り）。銘柄ごとの表だけ。お金の残高・合計は出さない（2026-12-10 出荷S1）。
+          取れていない値は —。数字の近くに時点（§6-2）。文は LEGAL.md #8 のとおり（一字も変えない） */}
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-4 flex-wrap">
-          <h2 className="text-h2 text-ink text-balance">いまの仮想資金（実際のお金は1円も動きません）</h2>
-          {totalsReady && quotedAtLatest > 0 && (
-            <span className="text-caption text-muted tabular-nums">{formatClock(quotedAtLatest)} 時点</span>
+          <h2 className="text-h2 text-ink text-balance">記録上の持ち株</h2>
+          {!loadingPrices && quoteNote && (
+            <span className="text-caption text-muted tabular-nums">{quoteNote}</span>
           )}
         </div>
-        <dl className="bg-card border border-border rounded-card px-5 py-3 sm:px-6 min-h-14 flex flex-wrap items-center gap-x-6 gap-y-1">
-          <div className="flex items-baseline gap-2">
-            <dt className="text-small text-muted">総資産</dt>
-            <dd className="text-body font-semibold text-ink tabular-nums">{totalsReady ? formatUSD(totalAssets) : '—'}</dd>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <dt className="text-small text-muted">開始時からの増減</dt>
-            <dd className={`text-body font-semibold tabular-nums ${totalsReady ? pnlClass(totalPnL) : 'text-muted'}`}>
-              {totalsReady ? `${formatSignedUSD(totalPnL)}（${formatSignedPct(totalPnLPct)}）` : '—'}
-            </dd>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <dt className="text-small text-muted">現金</dt>
-            <dd className="text-body font-semibold text-ink tabular-nums">{formatUSD(portfolio.cash)}</dd>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <dt className="text-small text-muted">開始時</dt>
-            <dd className="text-small text-ink-2 tabular-nums">{formatUSD(INITIAL_CASH)}</dd>
-          </div>
-        </dl>
+        <p className="text-small text-ink-2">「書く」で記録した買いと売りから数えた株数です。実際の証券口座とはつながっておらず、お金も動きません。ドルと円は足し合わせないので、合計は出しません。</p>
+        {/* しばらくの間だけ出す1行（残高が消えたことの知らせ）。出荷S3 で外す */}
+        <p className="text-small text-ink-2">12月18日から、仮想の資金の残高は出さなくなりました。持ち株と記録はそのまま残っています。</p>
         {!loadingPrices && priceMissing && (
-          <p className="text-small text-warning-ink">一部の株価を取得できませんでした。総資産と増減は出していません。</p>
+          <p className="text-small text-warning-ink">一部の株価を取得できませんでした。取れなかった銘柄の今の株価・時価・増減は「—」にしています。</p>
         )}
 
         {loadingPrices ? (
           <SkeletonBand rows={Math.max(1, portfolio.positions.length)} label="株価を取得しています" />
         ) : portfolio.positions.length === 0 ? (
-          <p className="text-small text-muted">いま持っている銘柄はありません。</p>
+          <p className="text-small text-muted">記録上の持ち株はありません。</p>
         ) : (
           // 表（§6-18）: 見出し行は small/--muted を --surface の上に、数字は右揃え、行の区切りは --border。
           <div className="bg-card border border-border rounded-card overflow-hidden">
@@ -768,7 +750,7 @@ export default function ReviewPage() {
               <table className="w-full text-small">
                 <thead>
                   <tr className="bg-surface text-muted">
-                    <th className="text-left pl-5 pr-4 py-2 sm:pl-6 font-normal whitespace-nowrap">持っている銘柄</th>
+                    <th className="text-left pl-5 pr-4 py-2 sm:pl-6 font-normal whitespace-nowrap">銘柄</th>
                     <th className="text-right px-4 py-2 font-normal whitespace-nowrap">株数</th>
                     <th className="text-right px-4 py-2 font-normal whitespace-nowrap">平均の買値</th>
                     <th className="text-right px-4 py-2 font-normal whitespace-nowrap">今の株価</th>
@@ -792,19 +774,19 @@ export default function ReviewPage() {
                           <span className="block text-small text-muted max-w-[180px] truncate">{pos.name}</span>
                         </td>
                         <td className="px-4 py-3 text-right text-ink tabular-nums whitespace-nowrap">{pos.shares.toLocaleString()}株</td>
-                        <td className="px-4 py-3 text-right text-ink-2 tabular-nums">{formatUSD(pos.avgCost)}</td>
+                        <td className="px-4 py-3 text-right text-ink-2 tabular-nums">{formatPrice(pos.symbol, pos.avgCost)}</td>
                         <td className="px-4 py-3 text-right tabular-nums">
                           {has ? (
-                            <span className="text-ink">{formatUSD(currentPrice)}</span>
+                            <span className="text-ink">{formatPrice(pos.symbol, currentPrice)}</span>
                           ) : (
-                            <span className="text-warning-ink whitespace-nowrap">取得できませんでした</span>
+                            <span className="text-muted">—</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right text-ink tabular-nums">{marketValue !== null ? formatUSD(marketValue) : '—'}</td>
+                        <td className="px-4 py-3 text-right text-ink tabular-nums">{marketValue !== null ? formatPrice(pos.symbol, marketValue) : '—'}</td>
                         <td className="pl-4 pr-5 py-3 sm:pr-6 text-right tabular-nums">
                           {pnl !== null && pnlPct !== null ? (
                             <span className={pnlClass(pnl)}>
-                              {formatSignedUSD(pnl)}<br />
+                              {formatSignedPrice(pos.symbol, pnl)}<br />
                               <span className="text-caption">（{formatSignedPct(pnlPct)}）</span>
                             </span>
                           ) : (

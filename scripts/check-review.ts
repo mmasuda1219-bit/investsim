@@ -389,7 +389,28 @@ console.log('■ 9. 画面の構成（app/review/page.tsx）')
   check('「あと◯件」のカウントダウンにしない', !/あと\$\{|あと\d+件|残り\$\{/.test(page))
   check('クセは findPattern（lib/review/patterns.ts）から。画面で軸を作り直していない', page.includes("from '@/lib/review/patterns'") && page.includes('findPattern(judgements)') && !/降りる条件を決めないまま/.test(page))
   check('h2「あなたが書いたことと、そのあとの株価」（text-h2 text-ink）', page.includes('<h2 className="text-h2 text-ink text-balance">あなたが書いたことと、そのあとの株価</h2>'))
-  check('h2「いまの仮想資金（実際のお金は1円も動きません）」（text-h2 text-ink）', page.includes('<h2 className="text-h2 text-ink text-balance">いまの仮想資金（実際のお金は1円も動きません）</h2>'))
+  // 2026-12-10（出荷S1・docs/design/no-cash-jp-2026-12-10/LEGAL.md #8）: 残高をなくし、節2は「記録上の持ち株」の表だけにした
+  check('h2「記録上の持ち株」（text-h2 text-ink）', page.includes('<h2 className="text-h2 text-ink text-balance">記録上の持ち株</h2>'))
+  check('節2: h2 の直下の1行（text-small text-ink-2）が一字違わずにある（株数の出どころ・口座とつながっていない・合計を出さない理由）',
+    page.includes('<p className="text-small text-ink-2">「書く」で記録した買いと売りから数えた株数です。実際の証券口座とはつながっておらず、お金も動きません。ドルと円は足し合わせないので、合計は出しません。</p>'))
+  check('節2: 空のとき「記録上の持ち株はありません。」・表の見出しは「銘柄」・一部取れないときの文（「—」にしています）',
+    page.includes('記録上の持ち株はありません。') && page.includes('whitespace-nowrap">銘柄</th>')
+    && page.includes('一部の株価を取得できませんでした。取れなかった銘柄の今の株価・時価・増減は「—」にしています。')
+    && !page.includes('いま持っている銘柄はありません。') && !page.includes('持っている銘柄</th>') && !page.includes('総資産と増減は出していません'))
+  check('節2: 金額は1行ずつその銘柄の通貨で（formatPrice(pos.symbol, …)）・合計の行を持たない（<tfoot>・reduce が節2に無い）', (() => {
+    const s2 = page.slice(page.indexOf('記録上の持ち株</h2>'), page.lastIndexOf('<h2'))
+    return s2.includes('formatPrice(pos.symbol, pos.avgCost)') && s2.includes('formatPrice(pos.symbol, currentPrice)') && s2.includes('formatPrice(pos.symbol, marketValue)')
+      && s2.includes('formatSignedPrice(pos.symbol, pnl)') && !s2.includes('<tfoot') && !/合計[^は]/.test(s2.replace('合計は出しません', '')) && !/\.reduce\(/.test(s2)
+  })())
+  // 2026-12-13 レビュー W1・S4・S5
+  check('節2: 株価の時点は取得元の lastUpdated だけ（読めなければ入れない＝取得した時刻で埋めない）・東証の株価が出ているときは遅れの断りを添える', (() => {
+    const q = page.slice(page.indexOf('fetch(`/api/stocks/${symbol}`)'), page.indexOf('setLoadingPrices(false)'))
+    return q.includes('Number.isNaN(at) ? null : at') && !/Date\.now\(\)/.test(q) && page.includes('hasJpPrice ? JP_DELAY_NOTE : null') && page.includes('<span className="text-caption text-muted tabular-nums">{quoteNote}</span>')
+  })())
+  check('損益の変数の名に通貨を書かない（pnlUSD が無い。円の銘柄もある）', !page.includes('pnlUSD') && page.includes('formatSignedPrice(j.symbol, pnlAmount)'))
+  check("金額の書き方は lib/market/universe-core の formatPrice だけ（formatUSD・currency: 'USD' を画面で持たない）・記録のカードも formatPrice(j.symbol, …)",
+    page.includes("import { formatPrice, marketOfSymbol, JP_DELAY_NOTE } from '@/lib/market/universe-core'") && !page.includes('formatUSD') && !page.includes("currency: 'USD'")
+    && page.includes('formatPrice(j.symbol, j.entryPrice)') && page.includes('formatPrice(j.symbol, j.exitPrice!)'))
   // 2026-10-05: 位置は文字長ではなく「最後の <h2 の直後に見出し文が来る」で見る（class を変えても壊れない）
   check('h2「記録をやり直す」が最後の節（「記録を足す・やり直す」は無い）', page.slice(page.lastIndexOf('<h2')).startsWith('<h2 className="text-h2 text-ink">記録をやり直す</h2>') && !page.includes('記録を足す・やり直す'))
   check('h2 は3つだけ・すべて text-h2 text-ink（small/--muted の見出しが無い）', count(page, '<h2') === 3 && count(page, '<h2 className="text-h2 text-ink') === 3)
@@ -428,7 +449,9 @@ console.log('■ 9. 画面の構成（app/review/page.tsx）')
   })())
   check('振り返りのレポートは components/review-report/ から・見本（fixtures）を読まない', page.includes("from '@/components/review-report/ReviewReport'") && !page.includes('fixtures'))
   check('「取引履歴（最新10件）」の節が無い', !page.includes('取引履歴'))
-  check('初期資本をファーストビューに出さない（INITIAL_CASH は仮想資金の節の中だけ）', !page.includes('初期資本') && page.indexOf('formatUSD(INITIAL_CASH)') > page.indexOf('いまの仮想資金'))
+  // 2026-12-10（出荷S1）: 残高の4つの数字（総資産・開始時からの増減・現金・開始時）は消した
+  check('残高の数字が無い（初期資本・INITIAL_CASH・getPortfolioValue・総資産・開始時からの増減・portfolio.cash）',
+    !page.includes('初期資本') && !page.includes('INITIAL_CASH') && !page.includes('getPortfolioValue') && !page.includes('総資産') && !page.includes('開始時からの増減') && !page.includes('formatUSD(portfolio.cash)') && !page.includes('portfolio.cash'))
   check('図は最新3件まで（MAX_FIGURES = 3・i >= MAX_FIGURES は図なし）', page.includes('const MAX_FIGURES = 3') && page.includes("i >= MAX_FIGURES ? 'none'"))
   check('日足は /api/stocks/{symbol}/history（実データ。getHistory allowMock:false の route）', page.includes('/history?period=') && !page.includes('mock'))
   check('取得時点は応答の Date ヘッダ。読めなければ null（時刻を作らない）', page.includes("r.headers.get('date')") && page.includes('Number.isNaN(at) ? null : at'))
@@ -438,8 +461,8 @@ console.log('■ 9. 画面の構成（app/review/page.tsx）')
   })())
   check('言い換え: 「この回は、理由を書いていません」「降りる条件は決めていませんでした」「まだ売っていません（読み返すのはこれからです）」「1つの銘柄を何回かに分けて売ったときは、古い買いから順に対応させています」',
     page.includes('この回は、理由を書いていません') && page.includes('降りる条件は決めていませんでした') && page.includes('まだ売っていません（読み返すのはこれからです）') && page.includes('1つの銘柄を何回かに分けて売ったときは、古い買いから順に対応させています'))
-  check('旧文言が無い（見るべきは儲けた額／その後の値動き／保有中（結果はまだ出ていません）／理由が残っていません／決めていなかった／資産（仮想資金）／リセット）',
-    !/見るべきは儲けた額|その後の値動き|保有中（結果はまだ出ていません）|理由が残っていません|決めていなかった|資産（仮想資金）|リセット/.test(page))
+  check('旧文言が無い（見るべきは儲けた額／その後の値動き／保有中（結果はまだ出ていません）／理由が残っていません／決めていなかった／資産（仮想資金）／リセット／仮想資金／総資産／開始時からの増減／$100,000）',
+    !/見るべきは儲けた額|その後の値動き|保有中（結果はまだ出ていません）|理由が残っていません|決めていなかった|資産（仮想資金）|リセット|仮想資金|総資産|開始時からの増減|\$100,000/.test(page))
   check('確認文「記録をすべて消しますか？書いた理由も、前に売買したことの記録も、元に戻せません。」', page.includes("confirm('記録をすべて消しますか？書いた理由も、前に売買したことの記録も、元に戻せません。')"))
   // 2026-10-05: 主ボタンは「過去の取引を入れる」1つ。空の状態の /trade は副ボタン（枠線）に下げた（1画面に主ボタン1つ・§6-1）。S-D5（2026-11-17）で副ボタンの面は bg-card から bg-transparent（ピル・ホバーで線が --ink）へ
   check('主ボタン（bg-brand）は 未ログイン画面のログイン＋「過去の取引を入れる」の2回だけ（同時には出ない）', count(page, 'bg-brand ') === 2, String(count(page, 'bg-brand ')))

@@ -15,8 +15,8 @@ export type LegalDate = string | null
 
 /** プライバシーポリシーの最終改定日 */
 export const PRIVACY_REVISED_AT: LegalDate = '2026-12-04'
-/** 利用規約の最終改定日 */
-export const TERMS_REVISED_AT: LegalDate = '2026-12-04'
+/** 利用規約の最終改定日（2026-12-18: 第2条2項を改めた＝出荷S1「残高をなくす」。制定日は変えない） */
+export const TERMS_REVISED_AT: LegalDate = '2026-12-18'
 /** 制定日（公開の日に REVISED_AT と一緒に入れる。以後は変えない） */
 export const PRIVACY_ESTABLISHED_AT: LegalDate = '2026-12-04'
 export const TERMS_ESTABLISHED_AT: LegalDate = '2026-12-04'

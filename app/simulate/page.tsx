@@ -195,7 +195,7 @@ export default function SimulatePage() {
           </div>
 
           <div>
-            <label className="block text-xs text-muted mb-2">初期資本（USD）</label>
+            <label className="block text-xs text-muted mb-2">初期資金（試算用の仮の金額・USD）</label>
             <input
               type="number"
               min="1000"
@@ -205,7 +205,7 @@ export default function SimulatePage() {
               className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-ink text-sm font-mono focus:outline-none focus:border-brand"
             />
             <p className="text-xs text-muted mt-1">
-              {formatUSD(Number(capital) || 100_000)} からスタート
+              {formatUSD(Number(capital) || 100_000)} で試算
             </p>
           </div>
         </div>

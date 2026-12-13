@@ -10,7 +10,13 @@ export interface StockQuote {
   currency: string
   market: 'US' | 'JP' | 'OTHER'
   isMarketOpen: boolean
+  /** 取得元が返した株価の時点（ISO）。**読めないときは ''**（取得した時刻で埋めない。原則9）。画面は '' を「時点が分かりません」と書く */
   lastUpdated: string
+  /**
+   * 実際にこの値を答えた取得元の名前（'Yahoo Finance'・'Twelve Data'）。lib/market/index.ts の getQuote が入れる。
+   * 分からないとき（開発用の仮の値など）は入れない。画面は、入っているときだけ名前を出す（推測で書かない）。
+   */
+  source?: string
 }
 
 export interface HistoricalBar {

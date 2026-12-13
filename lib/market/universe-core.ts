@@ -118,3 +118,59 @@ export function createUniverse(stocks: readonly UniverseStock[]): Universe {
     },
   }
 }
+
+// ── 通貨・単元・株価の表示（2026-12-10「残高をなくす」S1）─────────────────────
+// 通貨と単元の判定は **ここだけ** に置く（DECISIONS 2026-12-10 不変条件2）。画面は API が返す market の値を信じない
+// （凍結中の /api/search は日本株にも 'US' と付ける）。ドルと円の金額は足さない・比べない（不変条件1）ので、
+// 金額は必ず「その銘柄の記号」と一緒に formatPrice で出す。検査: scripts/check-no-cash.ts
+
+/** 銘柄の市場。記号が `.T` で終われば東証（JP）、それ以外は米国（US）として扱う。 */
+export function marketOfSymbol(symbol: string): 'US' | 'JP' {
+  return normalizeSymbol(symbol).endsWith('.T') ? 'JP' : 'US'
+}
+
+/**
+ * 練習の売買（/trade・TradeModal）の売買単位。東証は100株、米国は1株。
+ * 過去の取引の記録（/review/backfill・record_past_trade）には課さない（不変条件4）。
+ */
+export function lotOf(symbol: string): number {
+  return marketOfSymbol(symbol) === 'JP' ? 100 : 1
+}
+
+/**
+ * 金額をその銘柄の通貨で書く。米国は `$` と小数2桁、東証は `¥` と小数0〜1桁
+ * （東証には0.1円刻みの銘柄があるので整数に丸めない）。換算はしない。
+ * 負の数は U+2212 を記号の前に付ける（損益の書き方に合わせる）。
+ */
+export function formatPrice(symbol: string, n: number): string {
+  const jp = marketOfSymbol(symbol) === 'JP'
+  const body = Math.abs(n).toLocaleString('en-US', jp
+    ? { minimumFractionDigits: 0, maximumFractionDigits: 1 }
+    : { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return `${n < 0 ? '−' : ''}${jp ? '¥' : '$'}${body}`
+}
+
+/** 東証の株価に添える遅れの断り（Yahoo Finance 経由の東証の値は約20分遅れ）。 */
+export const JP_DELAY_NOTE = '東証の値は約20分遅れです'
+/** 株価の時点が読めないときの文（時刻を作らない・原則9） */
+export const QUOTE_TIME_UNKNOWN = '時点が分かりません'
+
+/**
+ * 株価のすぐ下に出す「出どころと時点」の1行（R8）。
+ *   例: 「Yahoo Finance・12/10 14:32 時点（日本時間）」／東証は末尾に「・東証の値は約20分遅れです」
+ *  - 時刻は取得元が返した時点（StockQuote.lastUpdated）を日本時間で書く。読めなければ「時点が分かりません」（時刻を作らない）
+ *  - 取得元が分からない（source が空）ときは、取得元の名前を出さない（推測で書かない）
+ */
+export function quoteSourceNote(q: { symbol: string; source?: string | null; lastUpdated?: string | null }): string {
+  const at = q.lastUpdated ? Date.parse(q.lastUpdated) : NaN
+  let when = QUOTE_TIME_UNKNOWN
+  if (Number.isFinite(at)) {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(new Date(at))
+    const get = (t: string) => parts.find(p => p.type === t)?.value ?? ''
+    when = `${get('month')}/${get('day')} ${get('hour')}:${get('minute')} 時点（日本時間）`
+  }
+  const source = q.source?.trim()
+  return [source || null, when, marketOfSymbol(q.symbol) === 'JP' ? JP_DELAY_NOTE : null].filter(Boolean).join('・')
+}
