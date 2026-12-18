@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import type { StockQuote } from '@/types'
+import { marketOfSymbol } from '@/lib/market/universe-core'
 
 interface Props {
   symbol: string
@@ -47,7 +48,8 @@ export function RealtimeQuote({ symbol, initialQuote }: Props) {
   const isFlat = basis === 0
   const changeColor = basis == null || isFlat ? 'text-muted' : 'text-ink'
   const changeSign = isFlat ? '±' : isPositive ? '+' : '−'
-  const currency = quote.currency === 'JPY' ? '¥' : '$'
+  // 通貨の記号は銘柄の記号から決める（.T なら円。取得元が返す currency の値に頼らない。DECISIONS 2026-12-10 不変条件2）
+  const currency = marketOfSymbol(symbol) === 'JP' ? '¥' : '$'
 
   return (
     <div className="text-right">

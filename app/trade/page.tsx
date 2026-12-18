@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { LoginLink } from '@/components/LoginLink'
@@ -8,7 +8,10 @@ import type { StockQuote } from '@/types'
 import { fetchPortfolio, submitTrade, type Portfolio } from '@/lib/portfolio'
 import { composeReason, validateParts, fieldsFor, type ReasonParts, type TradeAction } from '@/lib/trade/reason'
 import { tradeState } from '@/lib/trade/trade-state'
-import { formatPrice, lotOf, marketOfSymbol, quoteSourceNote } from '@/lib/market/universe-core'
+import {
+  formatPrice, isUnsupportedMarket, lotOf, marketOfSymbol, normalizeSymbol, pickOnEnter, quoteSourceNote,
+  recordBlock, recordBlockNote, recordBlockTitle,
+} from '@/lib/market/universe-core'
 import { ReasonFields } from '@/components/ReasonFields'
 import { labelOf } from '@/components/SiteNav'
 import { LOGIN_NOTE } from '@/lib/entry/home-text'
@@ -51,6 +54,24 @@ import s from './trade.module.css'
  *    株数欄がまだ触られていなければ既定値に入れ直す。判定は lib/trade/trade-state.ts。
  *  - 通貨・単元・「東証」の札は記号から決める（marketOfSymbol）。API が返す market の値は信じない。
  *  - 株価のすぐ下に、出どころと時点を出す（R8。quoteSourceNote）。
+ *
+ * 2026-12-10（出荷S2「日本株を検索と一覧に足す」）:
+ *  - 検索の候補に東証の内国株式（プライム・スタンダード・グロース。data/universe-jp.json）が出る。名前は日本語。
+ *    何も打っていないときは候補を出さない（今までどおり。日本株の一覧を並べると推奨に見える＝不変条件6）。
+ *  - 記録する会社名と、株価の上の銘柄名は、一覧の名前（日本語）を優先する。無ければ株価の取得元の名前（quote.name）。
+ *    一覧の名前は検索の候補から受け取る（/api/stocks は凍結中で名前を返さない）。?symbol= で引き継いだときや
+ *    コードを直接打ったときは、同じ /api/search にその記号で問い合わせ、記号が一致した候補の名前だけを使う。
+ *  - 東証の銘柄で一覧に無いもの（ETF・REIT・PRO Market・外国株など。listed === false）の **買い** は、株価が取れていても
+ *    記録できない（needsListing）。株価の行の代わりに「…は記録できる一覧にありません」を出す。売りは止めない
+ *    （一覧から消えた銘柄でも、記録上の持ち株があれば売りを記録できる。持ち株が無ければ今までどおり株数欄が赤くなる）。
+ *    米国株の扱いは変えていない。最終の判定はサーバー（lib/portfolio/server.ts の not_listed）。
+ *
+ * 2026-12-16（出荷S2 のレビュー）:
+ *  - 記録できるかの規則と文は lib/market/universe-core.ts の recordBlock・recordBlockTitle・recordBlockNote（銘柄詳細と同じ）。
+ *    対象でない取引所の記号（「.」を含み「.T」で終わらない。0700.HK など）は、株価を取りに行かず、買いも売りも記録できない。
+ *  - Enter は、候補が «いま打ってある文字に対する答え» のときだけ先頭を採る（pickOnEnter）。まだ届いていなければ届くのを待つ。
+ *    候補が無く、打った文字が東証の証券コードの形（数字で始まる4桁）なら「.T」を付ける（米国株として扱わない）。
+ *  - 銘柄を替えたら listed を null に戻す（前の銘柄の判定を持ち越さない）。記録できないときは「株価×株数」も出さない。
  */
 
 interface SearchHit { symbol: string; name: string; market: 'US' | 'JP' | 'OTHER' }
@@ -120,7 +141,13 @@ function TradePageBody() {
   const [loading, setLoading] = useState(!!handedOver)
   /** 公式の上場リスト由来の一覧に載っている銘柄か。null は判定前。 */
   const [listed, setListed] = useState<boolean | null>(null)
+  /** 一覧の名前（東証は日本語）。検索の候補から受け取る。symbol が今の銘柄と同じときだけ使う */
+  const [listName, setListName] = useState<{ symbol: string; name: string } | null>(null)
   const [matches, setMatches] = useState<SearchHit[]>([])
+  /** matches が、どの問い合わせ（input.trim()）に対する答えか。まだ答えが無ければ null */
+  const [matchesFor, setMatchesFor] = useState<string | null>(null)
+  /** Enter を押したが候補がまだ届いていない問い合わせ。届いたら選ぶ。打ち直したら捨てる */
+  const pendingEnter = useRef<string | null>(null)
   const [searching, setSearching] = useState(false)
 
   const [action, setAction] = useState<TradeAction>('buy')
@@ -152,8 +179,14 @@ function TradePageBody() {
       setLoading(false); setQuote(null); setQuoteError(null); setListed(null)
       return
     }
+    // 対象でない取引所の記号（0700.HK など）: 株価を取りに行かない（記録できない理由は銘柄の面が出す）
+    if (isUnsupportedMarket(symbol)) {
+      setLoading(false); setQuote(null); setQuoteError(null); setListed(null)
+      return
+    }
     let alive = true
-    setLoading(true); setQuote(null); setQuoteError(null)
+    // listed も戻す（前の銘柄の「一覧に無い」を、次の銘柄の取得中に持ち越さない）
+    setLoading(true); setQuote(null); setQuoteError(null); setListed(null)
     // 失敗時もAPIは理由をJSONで返す（listed: 一覧に載っている銘柄か）。
     // r.ok だけ見て捨てると「知らない銘柄」と「データ源の障害」を画面で区別できない。
     fetch(`/api/stocks/${encodeURIComponent(symbol)}`)
@@ -176,30 +209,74 @@ function TradePageBody() {
   // ネットワーク往復なしで返り、Yahoo が 429 の間も候補は出続ける。
   useEffect(() => {
     const q = input.trim()
-    if (q.length < 1) { setMatches([]); return }
+    if (q.length < 1) { setMatches([]); setMatchesFor(null); return }
     let alive = true
     setSearching(true)
+    // 答えが届いたら、どの問い合わせの答えかと一緒に覚える。Enter が先に押されていたら、ここで選ぶ
+    const settle = (hits: SearchHit[]) => {
+      if (!alive) return
+      setMatches(hits); setMatchesFor(q)
+      if (pendingEnter.current === q) {
+        pendingEnter.current = null
+        const chosen = pickOnEnter(q, q, hits)
+        if (chosen && chosen !== 'wait') pickRef.current(chosen.symbol, chosen.name)
+      }
+    }
     const timer = setTimeout(() => {
       fetch(`/api/search?q=${encodeURIComponent(q)}`)
         .then(r => (r.ok ? r.json() : []))
-        .then((hits: SearchHit[]) => { if (alive) setMatches(Array.isArray(hits) ? hits : []) })
-        .catch(() => { if (alive) setMatches([]) })
+        .then((hits: SearchHit[]) => settle(Array.isArray(hits) ? hits : []))
+        .catch(() => settle([]))
         .finally(() => { if (alive) setSearching(false) })
     }, 250)
     return () => { alive = false; clearTimeout(timer) }
   }, [input])
 
-  const pick = useCallback((s: string) => {
+  // 東証の銘柄を、候補を経ずに選んだとき（?symbol= の引き継ぎ・コードの直接入力）: 一覧の名前（日本語）を検索から受け取る。
+  // 記号が一致した候補の名前だけを使う（似た別の銘柄の名前を付けない）。取れなければ何もしない＝取得元の名前のまま。
+  useEffect(() => {
+    if (!symbol || marketOfSymbol(symbol) !== 'JP' || listName?.symbol === symbol) return
+    let alive = true
+    fetch(`/api/search?q=${encodeURIComponent(symbol)}`)
+      .then(r => (r.ok ? r.json() : []))
+      .then((hits: SearchHit[]) => {
+        if (!alive || !Array.isArray(hits)) return
+        const hit = hits.find(h => normalizeSymbol(h.symbol) === symbol)
+        if (hit?.name) setListName({ symbol, name: hit.name })
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [symbol, listName])
+
+  const pick = useCallback((s: string, name?: string) => {
     const next = s.trim().toUpperCase()
     setSymbol(next)
+    // 候補から選んだときは、その名前（一覧の名前）を覚える。米国株は取得元の名前と同じ出どころなので覚えない
+    setListName(name && marketOfSymbol(next) === 'JP' ? { symbol: next, name } : null)
     if (!sharesTouched) setShares(defaultShares(next))
-    setInput(''); setMatches([]); setResult(null)
+    pendingEnter.current = null
+    setInput(''); setMatches([]); setMatchesFor(null); setResult(null)
   }, [sharesTouched])
+  // 検索の答えを待っている間に pick が作り直されても、最新のものを呼ぶ
+  const pickRef = useRef(pick)
+  useEffect(() => { pickRef.current = pick }, [pick])
 
   /** 売買単位（東証は 100・米国は 1）。銘柄を選ぶ前は 1 */
   const lot = lotOf(symbol)
 
   const sharesNum = Number(shares)
+
+  /** 画面に出す・記録する会社名。東証は一覧の名前（日本語）を優先し、無ければ取得元の名前 */
+  const displayName = (listName?.symbol === symbol ? listName.name : null) ?? quote?.name ?? ''
+
+  // 記録できない銘柄か（規則は recordBlock の1か所。サーバー・銘柄詳細と同じ関数）。
+  //  - 'not_listed': 東証の銘柄の買いで、記録できる一覧に無い（ETF・REIT など）。株価が取れていても記録できない。
+  //    listed が null（判定前・判定できない）のときは止めない＝最終の判定はサーバー
+  //  - 'unsupported_market': 対象でない取引所の記号（買いも売りも）
+  const block = symbol ? recordBlock(symbol, action, listed) : null
+  const notListed = block !== null
+  /** 米国株で、一覧に無く株価も取れなかった（今までどおりの「一覧にありません」。綴りの誤りが多い） */
+  const usUnknown = listed === false && marketOfSymbol(symbol) === 'US'
 
   const current = parts[action]
   const errors = useMemo(() => validateParts(action, current), [action, current])
@@ -214,7 +291,8 @@ function TradePageBody() {
   const { validShares, sharesShort, ready, blockReason } = tradeState({
     action,
     hasSymbol: !!symbol,
-    hasQuote: !!quote,
+    // 一覧に無い東証の銘柄の買いは「株価が無い」のと同じ扱い（押せない理由は銘柄の面が出す）
+    hasQuote: !!quote && !notListed,
     held: portfolio === null ? null : held,
     shares: sharesNum,
     lot,
@@ -242,11 +320,11 @@ function TradePageBody() {
   // 保有株数・100株単位の最終の判定はサーバー（lib/portfolio/server.ts・record_practice_trade）が行う。
   // 画面の側の判定は tradeState() の1か所だけ（ここに式を足さない）。
   const submit = useCallback(async () => {
-    if (!quote || submitting) return
+    if (!quote || submitting || notListed) return
     setSubmitting(true)
     try {
       const r = await submitTrade({
-        symbol: quote.symbol, name: quote.name, action,
+        symbol: quote.symbol, name: displayName || quote.name, action,
         shares: sharesNum, price: quote.price,
         reason: composeReason(action, parts[action]),
       })
@@ -263,10 +341,10 @@ function TradePageBody() {
     } finally {
       setSubmitting(false)
     }
-  }, [quote, sharesNum, action, parts, submitting])
+  }, [quote, sharesNum, action, parts, submitting, notListed, displayName])
 
   // 株数欄の下の補助の1行。売るときの「記録上の持ち株 N株」は、保有の一覧が読めて銘柄を選んでいるときだけ出す
-  const estimate = quote && validShares ? `株価×株数 ${formatPrice(quote.symbol, sharesNum * quote.price)}` : null
+  const estimate = quote && validShares && !notListed ? `株価×株数 ${formatPrice(quote.symbol, sharesNum * quote.price)}` : null
   const heldNote = action === 'sell' && portfolio !== null && symbol ? `記録上の持ち株 ${held}株` : null
   const sharesAux = [heldNote, estimate].filter(Boolean).join('・')
 
@@ -298,16 +376,18 @@ function TradePageBody() {
             className="relative"
             onSubmit={e => {
               e.preventDefault()
-              // 候補が出ているなら先頭を採る。出ていなければ打った文字をそのまま銘柄として扱う
-              // （新規上場などユニバース生成後の銘柄に手で到達できる余地を残す）。
-              const v = matches[0]?.symbol ?? input.trim().toUpperCase()
-              if (v) pick(v)
+              // 候補が «いま打ってある文字に対する答え» なら先頭を採る。候補が無ければ打った文字を銘柄として扱う
+              // （新規上場などユニバース生成後の銘柄に手で到達できる余地を残す）。まだ答えが届いていなければ、届いたら選ぶ
+              // （前の文字に対する候補の先頭＝別の銘柄を選ばない）。規則は pickOnEnter
+              const chosen = pickOnEnter(input, matchesFor, matches)
+              if (chosen === 'wait') pendingEnter.current = input.trim()
+              else if (chosen) pick(chosen.symbol, chosen.name)
             }}
           >
             <input
               id="trade-symbol"
               value={input}
-              onChange={e => setInput(e.target.value)}
+              onChange={e => { pendingEnter.current = null; setInput(e.target.value) }}
               placeholder="銘柄名かティッカーで検索"
               autoComplete="off"
               className={`w-full min-w-0 h-12 ${FIELD} ${FIELD_OK}`}
@@ -319,7 +399,7 @@ function TradePageBody() {
                   <li key={m.symbol}>
                     <button
                       type="button"
-                      onClick={() => pick(m.symbol)}
+                      onClick={() => pick(m.symbol, m.name)}
                       className="w-full flex items-baseline gap-2 px-3 py-2 text-left bg-transparent hover:bg-surface transition-colors"
                     >
                       <span className="text-base font-semibold text-ink shrink-0">{m.symbol}</span>
@@ -345,15 +425,20 @@ function TradePageBody() {
 
                 {/* 「その銘柄を知らない」と「データ源が落ちている」は原因も対処も違うので分けて出す。
                     listed は /api/stocks/:symbol が返す «公式リスト由来の一覧にあるか»。 */}
-                {!loading && quoteError && (
+                {/* 2026-12-10（出荷S2）: 記録できない銘柄（東証で一覧に無いものの買い・対象でない取引所の記号）は、株価が
+                    取れていても同じ枠で理由を出す（株価の行は出さない）。何が対象かを言うだけで、銘柄を勧めない。
+                    売りで株価が取れなかった一覧外の東証の銘柄は、一覧外の文ではなく「価格を取得できませんでした」。 */}
+                {!loading && (quoteError || block) && (
                   <div className="space-y-1">
                     {/* listed===false（一覧に無いティッカー）は入力の誤り＝danger。それ以外はデータ取得の失敗
                         （--warning-ink の定義「注意（データが古い・取得できなかった等）」に一致）＝warning-ink。 */}
-                    <p className={`text-base font-semibold ${listed === false ? 'text-danger' : 'text-warning-ink'}`}>
-                      {listed === false ? `${symbol} は一覧にありません` : '価格を取得できませんでした'}
+                    <p className={`text-base font-semibold ${block || usUnknown ? 'text-danger' : 'text-warning-ink'}`}>
+                      {block ? recordBlockTitle(symbol, block) : usUnknown ? `${symbol} は一覧にありません` : '価格を取得できませんでした'}
                     </p>
                     <p className="text-sm text-ink-2 leading-normal">
-                      {listed === false ? (
+                      {block ? (
+                        recordBlockNote(block)
+                      ) : usUnknown ? (
                         <>
                           米国の主要取引所に上場する普通株の一覧に、このティッカーが見当たりません。
                           綴りを確かめるか、上の検索から会社名で探してください
@@ -369,12 +454,12 @@ function TradePageBody() {
                   </div>
                 )}
 
-                {!loading && quote && (
+                {!loading && quote && !notListed && (
                   <>
                   <div className={s.quoteRow}>
                     <div className={s.quoteId}>
                       <span className={s.ticker}>{quote.symbol}</span>
-                      <span className={s.company}>{quote.name}</span>
+                      <span className={s.company}>{displayName}</span>
                     </div>
                     <div className={s.quoteNums}>
                       <span className={s.price}>{formatPrice(quote.symbol, quote.price)}</span>

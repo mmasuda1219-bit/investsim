@@ -15,11 +15,15 @@
 //  (6) 画面: TradeModal の法務の2文が /trade と一字同じ・残高の行が無い・金額は formatPrice
 //  (7) app・components・lib に「仮想資金」「仮想の資金」「残高」「$100,000」「INITIAL_CASH」が残っていない
 //      （試算・AI の資金・凍結中の場所は ALLOW_DIR、それ以外で残してよい行は ALLOW_LINE に1行ずつ理由つきで挙げる）
+//  (8) 2026-12-10 出荷S2: 東証の銘柄（.T）の買いは、記録できる一覧（data/universe-jp.json）に無いと記録できない。
+//      対象でない取引所の記号（「.」を含み .T で終わらない）は買いも売りも記録できない。規則は recordBlock の1か所
+//      （/trade・銘柄詳細・サーバーが同じ関数を呼ぶ）。検索欄の Enter（pickOnEnter）と、一覧を作るスクリプトの止まる条件も見る
 
 import fs from 'fs'
 import path from 'path'
 import {
-  formatPrice, lotOf, marketOfSymbol, quoteSourceNote, JP_DELAY_NOTE, QUOTE_TIME_UNKNOWN,
+  formatPrice, lotOf, marketOfSymbol, needsListing, quoteSourceNote, JP_DELAY_NOTE, QUOTE_TIME_UNKNOWN,
+  isUnsupportedMarket, recordBlock, recordBlockTitle, recordBlockNote, pickOnEnter, symbolFromInput, JP_NOT_LISTED, UNSUPPORTED_MARKET_NOTE,
 } from '../lib/market/universe-core'
 
 let passed = 0
@@ -306,6 +310,140 @@ console.log('(7) 残高の言葉が残っていない')
     .filter(f => /\bcash\b|getPortfolioValue/.test(strip(read(f))))
   check('/trade・/review・backfill・TradeModal・TradeButton が cash・getPortfolioValue を読まない', cashReaders.length === 0, cashReaders.join(', '))
   console.log(`  情報: まるごと見ない場所 ${ALLOW_DIR.length} 件・行で許した文 ${ALLOW_LINE.length} 件（理由は ALLOW_DIR・ALLOW_LINE）。見たファイル ${scanned.length} 件`)
+}
+
+console.log('(8) 記録できない銘柄（東証で一覧に無いものの買い・対象でない取引所の記号）（出荷S2）')
+{
+  check('needsListing: 東証の買いだけ一覧を確かめる（7203.T 買い・1306.T 買い → true）', needsListing('7203.T', 'buy') && needsListing('1306.T', 'buy') && needsListing(' 1306.t ', 'buy'))
+  check('needsListing: 東証の売りは確かめない（一覧から消えた銘柄でも、持っていれば売りを記録できる）', !needsListing('7203.T', 'sell') && !needsListing('1306.T', 'sell'))
+  check('needsListing: 米国株は買いも売りも確かめない（今までどおり）', !needsListing('AAPL', 'buy') && !needsListing('AAPL', 'sell') && !needsListing('T', 'buy') && !needsListing('', 'buy'))
+
+  // 規則の表（recordBlock）。listed: true＝一覧にある・false＝無い・null＝まだ分からない
+  const eq = (name: string, got: unknown, want: unknown) => check(`${name} → ${String(want)}`, got === want, `実際 ${String(got)}`)
+  eq("recordBlock('1306.T', 'buy', false)（東証・一覧に無い・買い）", recordBlock('1306.T', 'buy', false), 'not_listed')
+  eq("recordBlock('1306.T', 'sell', false)（売りは止めない）", recordBlock('1306.T', 'sell', false), null)
+  eq("recordBlock('7203.T', 'buy', true)", recordBlock('7203.T', 'buy', true), null)
+  eq("recordBlock('7203.T', 'buy', null)（まだ分からないときは止めない。最終の判定はサーバー）", recordBlock('7203.T', 'buy', null), null)
+  eq("recordBlock('ZZZZ', 'buy', false)（米国株は一覧に無くても止めない＝今までどおり）", recordBlock('ZZZZ', 'buy', false), null)
+  eq("recordBlock('AAPL', 'sell', true)", recordBlock('AAPL', 'sell', true), null)
+  eq("recordBlock('BRK-B', 'buy', true)（クラス株は「-」。止めない）", recordBlock('BRK-B', 'buy', true), null)
+  eq("recordBlock('0700.HK', 'buy', false)（対象でない取引所）", recordBlock('0700.HK', 'buy', false), 'unsupported_market')
+  eq("recordBlock('0700.HK', 'sell', false)（売りも）", recordBlock('0700.HK', 'sell', false), 'unsupported_market')
+  eq("recordBlock('vod.l', 'buy', null)（表記ゆれ・まだ分からないときも）", recordBlock('vod.l', 'buy', null), 'unsupported_market')
+  eq("recordBlock('BRK.B', 'buy', null)（「.」の書き方は対象でない記号として扱う。正しくは BRK-B）", recordBlock('BRK.B', 'buy', null), 'unsupported_market')
+  check('isUnsupportedMarket: 「.」を含み .T で終わらない記号だけ',
+    isUnsupportedMarket('0700.HK') && isUnsupportedMarket('VOD.L') && isUnsupportedMarket(' 7203.to ') && !isUnsupportedMarket('7203.T') && !isUnsupportedMarket('7203.t')
+    && !isUnsupportedMarket('AAPL') && !isUnsupportedMarket('BRK-B') && !isUnsupportedMarket('T') && !isUnsupportedMarket(''))
+  {
+    const us = JSON.parse(read('data/universe.json')) as { stocks: { symbol: string }[] }
+    const dotted = us.stocks.filter(s => s.symbol.includes('.')).map(s => s.symbol)
+    check('米国の一覧（data/universe.json）に「.」を含む記号が無い（だから「.」で対象でない取引所と決めてよい）', dotted.length === 0, dotted.slice(0, 5).join(', '))
+  }
+  check('文: 見出しと説明（一字固定。何が対象かを言うだけ）',
+    recordBlockTitle('1306.T', 'not_listed') === '1306.T は記録できる一覧にありません' && recordBlockTitle('0700.HK', 'unsupported_market') === '0700.HK は記録できません'
+    && JP_NOT_LISTED === '東証のプライム・スタンダード・グロースの日本企業の株が対象です。ETF・REIT・外国株などや、上場して間もない銘柄は一覧に入っていません。コードを確かめるか、上の検索から会社名で探してください。'
+    && UNSUPPORTED_MARKET_NOTE === 'この取引所の銘柄は記録できません。米国株と東証の日本株が対象です。'
+    && recordBlockNote('not_listed') === JP_NOT_LISTED && recordBlockNote('unsupported_market') === UNSUPPORTED_MARKET_NOTE
+    && !/おすすめ|人気|注目|買い時/.test(JP_NOT_LISTED + UNSUPPORTED_MARKET_NOTE))
+
+  // 検索欄の Enter（レビュー W2・S4）
+  const H = [{ symbol: '7203.T', name: 'トヨタ自動車' }, { symbol: '3116.T', name: 'トヨタ紡織' }]
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+  check('Enter: 候補が、いま打ってある文字に対する答えなら先頭を採る', same(pickOnEnter('トヨタ', 'トヨタ', H), { symbol: '7203.T', name: 'トヨタ自動車' }) && same(pickOnEnter(' トヨタ ', 'トヨタ', H), { symbol: '7203.T', name: 'トヨタ自動車' }))
+  check('Enter: 候補が前の文字に対する答えなら待つ（前の候補の先頭＝別の銘柄を選ばない）', pickOnEnter('ソニー', 'トヨタ', H) === 'wait' && pickOnEnter('トヨタ自', 'トヨタ', H) === 'wait')
+  check('Enter: 答えがまだ1つも届いていなければ待つ（打った文字を米国株として選ばない）', pickOnEnter('7203', null, []) === 'wait' && pickOnEnter('AAPL', null, []) === 'wait')
+  check('Enter: 何も打っていなければ何もしない', pickOnEnter('', null, []) === null && pickOnEnter('  ', '', H) === null)
+  check('Enter: 候補が無く、東証の証券コードの形なら「.T」を付ける（米国株として扱わない）', same(pickOnEnter('1306', '1306', []), { symbol: '1306.T' }) && same(pickOnEnter('１３０６', '１３０６', []), { symbol: '1306.T' }) && same(pickOnEnter('130a', '130a', []), { symbol: '130A.T' }))
+  check('Enter: 候補が無く、米国のティッカーの形なら打った文字のまま（新規上場に手で届く。今までどおり）', same(pickOnEnter('newco', 'newco', []), { symbol: 'NEWCO' }) && same(pickOnEnter('brk-b', 'brk-b', []), { symbol: 'BRK-B' }))
+  check('symbolFromInput: 数字で始まる4桁だけ「.T」を付ける',
+    symbolFromInput('7203') === '7203.T' && symbolFromInput('７２０３') === '7203.T' && symbolFromInput('7203.T') === '7203.T' && symbolFromInput('7203.t') === '7203.T'
+    && symbolFromInput('aapl') === 'AAPL' && symbolFromInput('F') === 'F' && symbolFromInput('720') === '720' && symbolFromInput('72030') === '72030' && symbolFromInput('ABCD') === 'ABCD' && symbolFromInput(' ') === '')
+
+  const sv = strip(read('lib/portfolio/server.ts'))
+  check('server: recordBlock（画面と同じ規則）と findStock（米国と東証の両方を見る）で判定し、その理由を返す',
+    sv.includes("import { marketOfSymbol, recordBlock } from '@/lib/market/universe-core'") && sv.includes("import { findStock } from '@/lib/market/universe'")
+    && sv.includes('const listedStock = findStock(input.symbol)') && sv.includes('const block = recordBlock(input.symbol, input.action, listedStock !== undefined)')
+    && sv.includes('if (block) return { ok: false, code: block }'))
+  check('server: 判定は rpc より前（記録できない取引は、表に1行も書かれない）',
+    sv.indexOf('if (block) return') > 0 && sv.indexOf('if (block) return') < sv.indexOf("client.rpc('record_practice_trade'"))
+  check("server: TradeErrorCode に 'not_listed' と 'unsupported_market' がある", (() => {
+    const t = /export type TradeErrorCode =([\s\S]*?)export type ExecuteResult/.exec(sv)?.[1] ?? ''
+    return t.includes("'not_listed'") && t.includes("'unsupported_market'")
+  })())
+  check('server: 東証の銘柄は一覧の名前（日本語）を記録する名前に優先し、無ければ送られた名前。米国株は送られた名前のまま',
+    sv.includes("const name = (marketOfSymbol(input.symbol) === 'JP' ? listedStock?.name : undefined) ?? input.name") && /p_name:\s+name,/.test(sv.slice(sv.indexOf("client.rpc('record_practice_trade'"), sv.indexOf("client.rpc('record_practice_trade'") + 200)))
+  check('server: 過去の取引の記録（recordPastTrade）には一覧の門を課さない', (() => {
+    const i = sv.indexOf('export async function recordPastTrade')
+    const j = sv.indexOf('export async function removePastTrade')
+    return i > 0 && j > i && !/recordBlock|needsListing|isTradeable|findStock/.test(sv.slice(i, j))
+  })())
+  check('server: 市場の判定の式を自分で持たない（.T を直書きしない）', !/endsWith\(|'\.T'|includes\('\.'\)/.test(sv))
+
+  const uni = strip(read('lib/market/universe.ts'))
+  check('lib/market/universe.ts: isTradeable・findStock は東証の一覧（data/universe-jp.json）も見る',
+    uni.includes("import rawJp from '@/data/universe-jp.json'") && uni.includes('universe.isTradeable(symbol) || universeJp.isTradeable(symbol)') && uni.includes('universe.find(symbol) ?? universeJp.find(symbol)'))
+  const api = read('app/api/stocks/[symbol]/route.ts')
+  check('/api/stocks/[symbol] の listed は findStock から（route は変えていない。東証の一覧に無い .T は listed:false になる）', api.includes('listed: Boolean(listed)') && api.includes('const listed = findStock(symbol)'))
+
+  const t = strip(read('app/trade/page.tsx'))
+  check('/trade: 記録できるかは recordBlock で決め、式を自分で持たない（needsListing・文の写しを持たない）',
+    t.includes('const block = symbol ? recordBlock(symbol, action, listed) : null') && t.includes('const notListed = block !== null')
+    && !t.includes('needsListing') && !t.includes('記録できる一覧にありません') && !t.includes('この取引所の銘柄は記録できません') && !t.includes('JP_NOT_LISTED'))
+  check('/trade: 記録できないときは株価が無いのと同じ扱い（tradeState に hasQuote: false）で、送信もせず、「株価×株数」も出さない',
+    t.includes('hasQuote: !!quote && !notListed,') && t.includes('if (!quote || submitting || notListed) return') && t.includes('const estimate = quote && validShares && !notListed ? '))
+  check('/trade: 記録できないときは株価の行を出さず、理由の見出しと説明（recordBlockTitle・recordBlockNote）を出す',
+    t.includes('{!loading && quote && !notListed && (') && t.includes('{!loading && (quoteError || block) && (')
+    && t.includes("{block ? recordBlockTitle(symbol, block) : usUnknown ? `${symbol} は一覧にありません` : '価格を取得できませんでした'}") && t.includes('recordBlockNote(block)'))
+  check('/trade: 売りで株価が取れなかった一覧外の東証の銘柄は「価格を取得できませんでした」（米国株の「一覧にありません」を出さない）',
+    t.includes("const usUnknown = listed === false && marketOfSymbol(symbol) === 'US'") && recordBlock('1306.T', 'sell', false) === null)
+  check('/trade: 米国株で一覧に無いときの文は今までどおり（「米国の主要取引所に上場する普通株の一覧に」）', t.includes('米国の主要取引所に上場する普通株の一覧に、このティッカーが見当たりません。'))
+  check('/trade: 対象でない取引所の記号は、株価を取りに行かない', (() => {
+    const i = t.indexOf('if (isUnsupportedMarket(symbol)) {')
+    return i > 0 && i < t.indexOf('fetch(`/api/stocks/${encodeURIComponent(symbol)}`)')
+  })())
+  check('/trade: 銘柄を替えたら listed を null に戻す（前の銘柄の判定を持ち越さない）', t.includes('setLoading(true); setQuote(null); setQuoteError(null); setListed(null)'))
+  check('/trade: Enter は pickOnEnter で決め、待つときは届いた答えで選ぶ（候補は、どの問い合わせの答えかと一緒に持つ）',
+    t.includes('const chosen = pickOnEnter(input, matchesFor, matches)') && t.includes("if (chosen === 'wait') pendingEnter.current = input.trim()")
+    && t.includes('setMatches(hits); setMatchesFor(q)') && t.includes('if (pendingEnter.current === q) {') && !t.includes('matches[0]'))
+  check('/trade: 打ち直したら・銘柄を選んだら、待っている Enter を捨てる',
+    t.includes('onChange={e => { pendingEnter.current = null; setInput(e.target.value) }}') && count(t, 'pendingEnter.current = null') === 3)
+  check('/trade: 記録する会社名・株価の上の名前は、一覧の名前（日本語）を優先し、無ければ取得元の名前',
+    t.includes("const displayName = (listName?.symbol === symbol ? listName.name : null) ?? quote?.name ?? ''")
+    && t.includes('name: displayName || quote.name, action,') && t.includes('<span className={s.company}>{displayName}</span>'))
+  check('/trade: 一覧の名前は、記号が一致した候補のものだけ（似た別の銘柄の名前を付けない）', t.includes('hits.find(h => normalizeSymbol(h.symbol) === symbol)'))
+  check('/trade: 何も打っていないときは候補を出さない（問い合わせもしない）', t.includes('if (q.length < 1) { setMatches([]); setMatchesFor(null); return }') && t.includes('{input.trim() && ('))
+
+  // 銘柄詳細（レビュー W1）
+  const stock = strip(read('app/stocks/[symbol]/page.tsx'))
+  check('銘柄詳細: 一覧を引いて recordBlock の答えを TradeButton に渡す（買い・売りを別々に。売りは一覧を見ない）',
+    stock.includes("import { findStock } from '@/lib/market/universe'") && stock.includes("buyBlock={recordBlock(symbol, 'buy', findStock(symbol) !== undefined)}")
+    && stock.includes("sellBlock={recordBlock(symbol, 'sell', findStock(symbol) !== undefined)}"))
+  const btn = strip(read('components/TradeButton.tsx'))
+  check('TradeButton: 記録できない方のボタンを出さず、/trade と同じ文（recordBlockTitle・recordBlockNote）を出す。文の写しを持たない',
+    btn.includes("const actions = (['buy', 'sell'] as const).filter(a => !(a === 'buy' ? buyBlock : sellBlock))") && btn.includes('{actions.map(a => (')
+    && btn.includes('{recordBlockTitle(symbol, block)}') && btn.includes('{recordBlockNote(block)}') && btn.includes('actions={actions}')
+    && !btn.includes('記録できる一覧にありません') && !btn.includes('text-danger'))
+  const modal = strip(read('components/TradeModal.tsx'))
+  check('TradeModal: 渡された売買だけを選べる（記録できない方への切り替えを出さない・送信もしない）。既定は両方',
+    modal.includes("const BOTH = ['buy', 'sell'] as const") && modal.includes('actions = BOTH') && modal.includes('{actions.map(a => (') && modal.includes('if (submitting || !actions.includes(action)) return'))
+
+  const mk = strip(read('lib/market/index.ts'))
+  check('lib/market: 東証の銘柄は Twelve Data に問い合わせない（株価・過去の値動きの2か所）',
+    mk.includes("return Boolean(process.env.TWELVE_DATA_API_KEY) && marketOfSymbol(symbol) !== 'JP'") && count(mk, 'if (twelveDataEnabled(symbol)) {') === 2 && !mk.includes('twelveDataEnabled()'))
+  check('市場の札・通貨の記号は記号から決める（StockSearch・銘柄詳細・RealtimeQuote が API の market・currency を読まない）',
+    strip(read('components/StockSearch.tsx')).includes("{marketOfSymbol(r.symbol) === 'JP' ? '東証' : 'US'}") && !strip(read('components/StockSearch.tsx')).includes('r.market')
+    && stock.includes("{marketOfSymbol(symbol) === 'JP' ? '東証' : 'NYSE/NASDAQ'}") && !stock.includes('quote.market')
+    && strip(read('components/RealtimeQuote.tsx')).includes("const currency = marketOfSymbol(symbol) === 'JP' ? '¥' : '$'") && !strip(read('components/RealtimeQuote.tsx')).includes('quote.currency'))
+
+  // 一覧を作るスクリプト（レビュー W3・S6・S7）
+  const b = strip(read('scripts/build-universe-jp.ts'))
+  check('build-universe-jp: 値段が付かなかった銘柄が 1% を超えたら止める・返りが0件の塊は失敗として扱う',
+    b.includes('const MAX_UNPRICED_RATIO = 0.01') && b.includes('if (unpriced.length > rows.length * MAX_UNPRICED_RATIO) {') && b.includes("if (!Array.isArray(got) || got.length === 0) throw new Error('返りが0件')")
+    && b.indexOf('unpriced.length > rows.length * MAX_UNPRICED_RATIO') < b.indexOf('fs.writeFileSync(outPath'))
+  check('build-universe-jp: ふりがな（rPh）を先に取り除く・共有文字列の数を uniqueCount と照らす・数値の文字参照を戻す',
+    b.includes(".replace(/<rPh\\b[\\s\\S]*?<\\/rPh>/g, '')") && b.includes('if (Number(declared) !== shared.length) fail(') && b.includes('String.fromCodePoint(parseInt(h, 16))') && b.includes('String.fromCodePoint(Number(d))'))
+  check('build-universe-jp: 出典は data_j.xlsx・JPX には取りに行かない（fetch・http の呼び出しが無い）', b.includes('JPX 東証上場銘柄一覧（data_j.xlsx）') && !/\bfetch\(|https?:\/\//.test(b))
+  check('.gitignore に data_j.xls*（JPX の Excel をコミットしない）', read('.gitignore').split(/\r?\n/).includes('data_j.xls*'))
 }
 
 console.log('')

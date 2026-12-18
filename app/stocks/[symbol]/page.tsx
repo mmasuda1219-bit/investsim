@@ -1,4 +1,6 @@
 import { getQuote } from '@/lib/market'
+import { marketOfSymbol, recordBlock } from '@/lib/market/universe-core'
+import { findStock } from '@/lib/market/universe'
 import { ChartWithControls } from '@/components/ChartWithControls'
 import { InvestorPanel } from '@/components/InvestorPanel'
 import { SHOW_INVESTOR_MODELS } from '@/lib/features'
@@ -38,7 +40,8 @@ export default async function StockPage({ params, searchParams }: Props) {
               {/* 市場の別を示すだけの札で、危険・良し悪しの意味は無いので中立の bg-surface/text-ink-2
                   に揃える（下の「市場休場中」の札と同じ扱い）。JP/US で色を変えない。 */}
               <span className="text-xs px-2 py-0.5 rounded bg-surface text-ink-2">
-                {quote.market === 'JP' ? '東証' : 'NYSE/NASDAQ'}
+                {/* 市場は記号から決める（.T なら東証。DECISIONS 2026-12-10 不変条件2） */}
+                {marketOfSymbol(symbol) === 'JP' ? '東証' : 'NYSE/NASDAQ'}
               </span>
               {!quote.isMarketOpen && (
                 <span className="text-xs px-2 py-0.5 rounded bg-surface text-muted">市場休場中</span>
@@ -49,7 +52,16 @@ export default async function StockPage({ params, searchParams }: Props) {
 
           <div className="flex items-center gap-3 flex-wrap">
             <RealtimeQuote symbol={symbol} initialQuote={quote} />
-            <TradeButton symbol={symbol} name={quote.name} price={quote.price} />
+            {/* 記録できない銘柄か（規則は recordBlock の1か所。/trade・サーバーと同じ）。東証の銘柄で記録できる一覧に無い
+                もの（ETF・REIT など）は「買いを記録」を出さず、対象でない取引所の記号は買いも売りも出さない。
+                売りは一覧を見ない（'sell' で確かめる）。押してからサーバーに断られる、という順にしない */}
+            <TradeButton
+              symbol={symbol}
+              name={quote.name}
+              price={quote.price}
+              buyBlock={recordBlock(symbol, 'buy', findStock(symbol) !== undefined)}
+              sellBlock={recordBlock(symbol, 'sell', findStock(symbol) !== undefined)}
+            />
           </div>
         </div>
 

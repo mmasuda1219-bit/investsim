@@ -30,6 +30,9 @@ import { ReasonFields } from './ReasonFields'
  *  - 東証の銘柄（.T）は100株単位（lotOf）。株数欄の min・step・既定値を 100 にし、欄の下に案内を先に出す。
  *    例外: 記録上の持ち株を全部売るときは100の倍数でなくても通す（lib/trade/trade-state.ts・サーバーと同じ規則）。
  *  - 窓のいちばん下に、/trade と同じ法務の2文を置く（12px・--ink-2。弱めない・畳まない）。
+ *
+ * 2026-12-16（出荷S2 のレビュー W1）: actions を受ける。銘柄詳細が「この銘柄の買いは記録できない」と判定したとき
+ * （東証の銘柄で記録できる一覧に無い）は ['sell'] だけが渡り、窓の中の「▲ 買う」への切り替えも出さない。
  */
 
 interface TradeModalProps {
@@ -37,11 +40,15 @@ interface TradeModalProps {
   name: string
   price: number
   defaultAction?: 'buy' | 'sell'
+  /** 窓の中で選べる売買。既定は両方。記録できない方は渡さない（切り替えのボタンを出さない） */
+  actions?: readonly ('buy' | 'sell')[]
   onClose: () => void
   onSuccess?: () => void
 }
 
-export function TradeModal({ symbol, name, price, defaultAction = 'buy', onClose, onSuccess }: TradeModalProps) {
+const BOTH = ['buy', 'sell'] as const
+
+export function TradeModal({ symbol, name, price, defaultAction = 'buy', actions = BOTH, onClose, onSuccess }: TradeModalProps) {
   /** 売買単位（東証は 100・米国は 1） */
   const lot = lotOf(symbol)
   const [action, setAction] = useState<'buy' | 'sell'>(defaultAction)
@@ -101,7 +108,7 @@ export function TradeModal({ symbol, name, price, defaultAction = 'buy', onClose
 
   const handleExecute = async () => {
     setError('')
-    if (submitting) return
+    if (submitting || !actions.includes(action)) return
 
     if (!Number.isInteger(shares) || shares < 1) {
       setError('株数は1以上の整数を入力してください')
@@ -184,7 +191,7 @@ export function TradeModal({ symbol, name, price, defaultAction = 'buy', onClose
           {/* 買う/売る: /trade と同じ規律。同じ重さの副ボタン、選択中は --brand-tint ＋ --brand の輪郭 2px
               ＋「選択中」。緑/赤で塗らない（DESIGN.md §6-1・DECISIONS 2026-09-10）。 */}
           <div className="flex gap-2">
-            {(['buy', 'sell'] as const).map(a => (
+            {actions.map(a => (
               <button
                 key={a}
                 type="button"

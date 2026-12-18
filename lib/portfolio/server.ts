@@ -8,7 +8,8 @@
 // 2026-12-10（出荷S1）: お金の残高をなくした。売買の実体は supabase/migrations/0011 の
 // record_practice_trade 関数（残高を見ない。持ち株と取引記録を1トランザクションで更新する）。
 // 0006 の関数と portfolios.cash の列は DB に残してあるが、ここからは呼ばない・読まない（消すのは S3）。
-// 保有を超える売りの判定は SQL 関数が持つ。ここが持つ判定は「東証の銘柄は100株単位」の1つだけ
+// 保有を超える売りの判定は SQL 関数が持つ。ここが持つ判定は「東証の銘柄は100株単位」と、
+// 「東証の銘柄の買いは、記録できる一覧にあるものだけ・対象でない取引所の記号は記録しない」（2026-12-10 出荷S2）の2つ
 // （市場の判定を TypeScript と SQL の2か所に持たない。lib/market/universe-core.ts の lotOf が唯一の出所）。
 //
 // 保存先の分岐（Supabase / ローカルJSON）は持たない。ポートフォリオは auth.users に
@@ -17,6 +18,8 @@ import 'server-only'
 import { getAdminClient } from '@/lib/supabase/admin'
 import type { Portfolio, Position, Trade } from '@/lib/portfolio'
 import { lotOf } from '@/lib/market/universe-core'
+import { marketOfSymbol, recordBlock } from '@/lib/market/universe-core'
+import { findStock } from '@/lib/market/universe'
 import { lotAllows } from '@/lib/trade/trade-state'
 
 export type TradeErrorCode =
@@ -30,6 +33,14 @@ export type TradeErrorCode =
   | 'bad_input'
   /** 東証の銘柄（.T）で、株数が100の倍数でない（記録上の持ち株を全部売るときを除く） */
   | 'bad_lot'
+  /**
+   * 東証の銘柄（.T）の買いで、記録できる一覧（data/universe-jp.json＝東証の内国株式）に無い（2026-12-10 出荷S2）。
+   * ETF・REIT・PRO Market・外国株など。凍結中の app/api/portfolio/trade/route.ts では「入力を確認してください」になる
+   * （専用の文は凍結が解けたら＝S3）。
+   */
+  | 'not_listed'
+  /** 記録の対象でない取引所の記号（「.」を含み「.T」で終わらない。0700.HK など）。買いも売りも。route では「入力を確認してください」 */
+  | 'unsupported_market'
 
 export type ExecuteResult =
   | { ok: true; portfolio: Portfolio; tradeId: string }
@@ -133,7 +144,7 @@ async function lotOk(
 
 /**
  * 売買を1回記録する。持ち株が足りるかの判定はSQL関数側が行うので、ここでは判定しない。
- * ここで見るのは100株単位だけ。成立した場合は更新後のポートフォリオを返す（画面が再取得しなくて済むように）。
+ * ここで見るのは、東証の銘柄の買いが一覧にあるかと、100株単位だけ。成立した場合は更新後のポートフォリオを返す（画面が再取得しなくて済むように）。
  */
 export async function executeTrade(
   userId: string,
@@ -146,13 +157,23 @@ export async function executeTrade(
     reason?: string
   },
 ): Promise<ExecuteResult> {
+  // 記録してよいか（規則は lib/market/universe-core.ts の recordBlock の1か所。画面と同じ関数）。
+  //  - 東証の銘柄の買いは、記録できる一覧にあるものだけ（画面を通らず API を直接呼んでも ETF などを記録できないように）。
+  //    売りは見ない＝一覧から消えた銘柄でも、記録上の持ち株があれば売りを記録できる。米国株は今までどおり見ない。
+  //  - 対象でない取引所の記号（0700.HK など）は、買いも売りも記録しない。
+  const listedStock = findStock(input.symbol)
+  const block = recordBlock(input.symbol, input.action, listedStock !== undefined)
+  if (block) return { ok: false, code: block }
   if (!(await lotOk(userId, input))) return { ok: false, code: 'bad_lot' }
+  // 東証の銘柄は、一覧の名前（日本語）を記録する名前にする。画面が送ってきた名前（取得元の英語名のことがある）より優先。
+  // 一覧に無い（売り）ときは、送られた名前のまま。米国株は今までどおり送られた名前。
+  const name = (marketOfSymbol(input.symbol) === 'JP' ? listedStock?.name : undefined) ?? input.name
 
   const client = getAdminClient()
   const { data, error } = await client.rpc('record_practice_trade', {
     p_user_id: userId,
     p_symbol:  input.symbol,
-    p_name:    input.name,
+    p_name:    name,
     p_action:  input.action,
     p_shares:  input.shares,
     p_price:   input.price,

@@ -544,7 +544,7 @@ function tradeChecks() {
   // 2026-12-10（出荷S1）: 言い方を「保有」から「記録上の持ち株」に（文の正は docs/design/no-cash-jp-2026-12-10/LEGAL.md）
   check('保有の判定: 画面は tradeState()（lib/trade/trade-state）を使い、保有は一覧が読めていないとき null で渡す・式を自分で持たない・株価の行に「記録上の持ち株 N株」を出さない',
     t.includes("import { tradeState } from '@/lib/trade/trade-state'") && /const \{ validShares, sharesShort, ready, blockReason \} = tradeState\(\{/.test(t)
-    && t.includes('held: portfolio === null ? null : held,') && t.includes('hasSymbol: !!symbol,') && t.includes('hasQuote: !!quote,') && t.includes('resultShown: !!result,')
+    && t.includes('held: portfolio === null ? null : held,') && t.includes('hasSymbol: !!symbol,') && t.includes('hasQuote: !!quote && !notListed,') && t.includes('resultShown: !!result,')
     && t.includes('const canTrade = ready && !submitting') && !t.includes('held >= sharesNum')
     && /const sharesShort = i\.held !== null && i\.hasQuote && i\.action === 'sell' && validShares && !enoughShares && !i\.resultShown/.test(stripTsComments(read('lib/trade/trade-state.ts')))
     && t.includes("const heldNote = action === 'sell' && portfolio !== null && symbol ? \x60記録上の持ち株 ${held}株\x60 : null") && !t.includes('・保有 {held}株') && !t.includes('保有は{held}株です') && !t.includes('\x60保有 ${held}株\x60'))

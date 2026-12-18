@@ -1,6 +1,7 @@
 import type { StockQuote, HistoricalBar, FundamentalsData, SearchResult } from '@/types'
 import type { StatementsData } from '@/lib/statements/types'
 import type { NewsItem } from '@/lib/report/types'
+import { marketOfSymbol } from './universe-core'
 
 // 銘柄詳細のPeriodSelectorが出す分足・時間足も含む。providers/yahoo2 の RANGE_MAP は
 // 元からこれら全部を持っているので、この型が日足以上しか許していないほうが実態から遅れていた。
@@ -28,8 +29,10 @@ function toError(err: unknown): Error {
 // 3. Twelve Data (US stocks) — only when TWELVE_DATA_API_KEY is set.
 // 4. Mock — dev-only last resort, and ONLY when allowMock (COMPANY.md 原則9:
 //    real-data-required callers pass allowMock:false and get an error instead).
-function twelveDataEnabled(): boolean {
-  return Boolean(process.env.TWELVE_DATA_API_KEY)
+// 東証の銘柄（.T）は Twelve Data に問い合わせない（2026-12-10 出荷S2）。無料枠は東証に対応しておらず、
+// 必ず失敗する問い合わせで 8回/分・800回/日 の枠を減らすだけになる。市場は記号から決める（marketOfSymbol）。
+function twelveDataEnabled(symbol: string): boolean {
+  return Boolean(process.env.TWELVE_DATA_API_KEY) && marketOfSymbol(symbol) !== 'JP'
 }
 
 // 株価に添える取得元の名前（StockQuote.source）。**実際に答えた経路の名前**を入れる（R8・2026-12-10）。
@@ -55,7 +58,7 @@ export async function getQuote(
       return { ...(await yfDirectGetQuote(symbol)), source: SOURCE_YAHOO }
     } catch (e) { errors.push(`yahoodirect: ${toError(e).message}`) }
     // 3. Twelve Data (US stocks only, when a key is configured)
-    if (twelveDataEnabled()) {
+    if (twelveDataEnabled(symbol)) {
       try {
         const { twelveDataGetQuote } = await import('./providers/twelvedata')
         return { ...(await twelveDataGetQuote(symbol)), source: SOURCE_TWELVE_DATA }
@@ -92,7 +95,7 @@ export async function getHistory(
       return await yfDirectGetHistory(symbol, period)
     } catch (e) { errors.push(`yahoodirect: ${toError(e).message}`) }
     // 3. Twelve Data (US stocks only, when a key is configured)
-    if (twelveDataEnabled()) {
+    if (twelveDataEnabled(symbol)) {
       try {
         const { twelveDataGetHistory } = await import('./providers/twelvedata')
         return await twelveDataGetHistory(symbol, period)

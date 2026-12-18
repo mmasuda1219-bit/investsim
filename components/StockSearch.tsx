@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import type { SearchResult } from '@/types'
+import { marketOfSymbol } from '@/lib/market/universe-core'
 
 export function StockSearch() {
   const [query, setQuery] = useState('')
@@ -96,7 +97,8 @@ export function StockSearch() {
                     東証／US の区別は文字で伝わる（色だけに頼らない）。S-D1: 塗り（bg-surface）をやめて 1px --border の輪郭だけ
                     （無彩色の札の形・SPEC §2-E。ホバー面 --surface と札の塗りが同じ色にならないように）。 */}
                 <span className="text-xs px-2 py-0.5 rounded-field border border-border text-ink-2">
-                  {r.market === 'JP' ? '東証' : 'US'}
+                  {/* 札は記号から決める（.T なら東証）。API が返す market は信じない（DECISIONS 2026-12-10 不変条件2） */}
+                  {marketOfSymbol(r.symbol) === 'JP' ? '東証' : 'US'}
                 </span>
               </button>
             </li>
